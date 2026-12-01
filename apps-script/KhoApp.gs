@@ -18,6 +18,9 @@ const KHO_CONFIG = {
   ITEMS_COL_UNIT: 3,             // C: ĐVT
   ITEMS_COL_GROUP: 4,            // D: Phân loại
   ITEMS_COL_CODE: 5,             // E: Mã hàng
+  ITEMS_LAST_STATIC_COL: 15,     // F–O: số liệu tĩnh do script cũ ghi – món mới để trống, script tự điền
+  NEW_ITEM_CODE: 'DV000008',     // mã mặc định cho món thêm từ app (không hiện trên app)
+  NEW_ITEM_MAX_LEN: 120,         // tên hàng tối đa 120 ký tự
 
   SHEET_CHUYEN: 'Chuyển Kho',    // chỉ đọc để tính tồn
   SHEET_SETTINGS: 'CAI_DAT',
@@ -109,7 +112,8 @@ function khoApi_bootstrap(pin) {
  *             id:    mã phiếu mới (do điện thoại tạo) – khi TẠO MỚI,
  *             key:   mã phiếu cũ – khi SỬA,
  *             newKey: mã mới cho phiếu cũ không có mã app (CU|...) – khi SỬA,
- *             date:'yyyy-MM-dd', kho, note, user, lines:[{name, qty}] }
+ *             date:'yyyy-MM-dd', kho, note, user, lines:[{name, qty}],
+ *             newItems: [{name, unit, group}] – món mới (CHỈ phiếu NHẬP), thêm vào sheet Tồn Kho trước khi ghi }
  */
 function khoApi_savePhieu(pin, payload) {
   kho_checkPin_(pin);
@@ -118,6 +122,15 @@ function khoApi_savePhieu(pin, payload) {
   if (!payload.user) kho_fail_('Chưa chọn người nhập');
   if (!payload.kho) kho_fail_('Chưa chọn kho');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.date || '')) kho_fail_('Ngày không hợp lệ');
+
+  // Món mới chỉ được thêm từ phiếu NHẬP. Đã có (kể cả khác hoa/thường) thì dùng tên có sẵn.
+  if (payload.type === 'NHAP' && Array.isArray(payload.newItems) && payload.newItems.length) {
+    const rename = kho_addNewItems_(payload.newItems, payload.user);
+    (payload.lines || []).forEach(ln => {
+      const n = kho_cleanName_(ln.name);
+      if (rename[n]) ln.name = rename[n];
+    });
+  }
 
   const itemNames = new Set(kho_cachedItems_().map(i => i.name));
   const lines = [];
@@ -342,6 +355,81 @@ function kho_mergeKhos_(khos, nhap, xuat) {
   const set = khos.slice();
   nhap.concat(xuat).forEach(r => { if (r.kho && set.indexOf(r.kho) < 0) set.push(r.kho); });
   return set;
+}
+
+
+/* ---------------- Thêm món mới vào danh mục (sheet Tồn Kho) ---------------- */
+
+function kho_cleanName_(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+function kho_nameKey_(s) { return kho_cleanName_(s).toLowerCase(); }
+
+/**
+ * Thêm các món chưa có vào cuối nhóm hàng tương ứng (cột D) của sheet Tồn Kho:
+ * B tên, C ĐVT, D nhóm, E mã mặc định. Nhóm không tìm thấy → thêm vào cuối danh mục.
+ * Gọi lại nhiều lần vẫn an toàn: món đã có thì bỏ qua.
+ * Trả về { 'tên gửi lên': 'tên thật trong danh mục' }.
+ */
+function kho_addNewItems_(newItems, user) {
+  const C = KHO_CONFIG;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  const rename = {};
+  try {
+    const sh = ss.getSheetByName(C.SHEET_ITEMS);
+    const first = C.ITEMS_FIRST_ROW;
+    const readRows = () => {
+      const last = sh.getLastRow();
+      return last < first ? [] : sh.getRange(first, C.ITEMS_COL_NAME, last - first + 1, 3).getValues();
+    };
+    let rows = readRows();                       // [tên, ĐVT, nhóm] theo thứ tự dòng
+    let added = 0;
+    newItems.forEach(ni => {
+      const name = kho_cleanName_(ni && ni.name);
+      const unit = kho_cleanName_(ni && ni.unit);
+      const group = kho_cleanName_(ni && ni.group);
+      if (!name) kho_fail_('Món mới chưa có tên');
+      if (name.length > C.NEW_ITEM_MAX_LEN) kho_fail_('Tên món mới quá dài: "' + name.slice(0, 40) + '…"');
+      if (!unit) kho_fail_('Món mới "' + name + '" chưa có đơn vị tính');
+      const key = kho_nameKey_(name);
+      const same = rows.find(r => kho_nameKey_(r[0]) === key);
+      if (same) { rename[name] = kho_cleanName_(same[0]); return; }   // đã có rồi (gửi lại / người khác vừa thêm)
+
+      // Vị trí: ngay sau dòng cuối cùng của nhóm; không có nhóm → sau dòng cuối có tên hàng
+      const gKey = group.toLowerCase();
+      let after = -1, lastName = -1;
+      rows.forEach((r, i) => {
+        if (String(r[0]).trim()) lastName = i;
+        if (gKey && kho_cleanName_(r[2]).toLowerCase() === gKey) after = i;
+      });
+      if (after < 0) after = lastName;
+      const newRow = first + after + 1;           // số dòng trên sheet của món mới
+      if (after >= 0 && newRow <= sh.getLastRow()) sh.insertRowAfter(newRow - 1);
+      else if (newRow > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), newRow - sh.getMaxRows() + 20);
+      sh.getRange(newRow, C.ITEMS_COL_NAME, 1, 4).setValues([[name, unit, group, C.NEW_ITEM_CODE]]);
+      // Cột ngoài B–O có công thức từng dòng (vd. cột A số thứ tự) → chép công thức của dòng trên
+      if (newRow - 1 >= first) {
+        const width = sh.getLastColumn();
+        const above = sh.getRange(newRow - 1, 1, 1, width).getFormulasR1C1()[0];
+        above.forEach((f, c) => {
+          const col = c + 1;
+          if (f && (col < C.ITEMS_COL_NAME || col > C.ITEMS_LAST_STATIC_COL)) sh.getRange(newRow, col).setFormulaR1C1(f);
+        });
+      }
+      rows.splice(after + 1, 0, [name, unit, group]);
+      rename[name] = name;
+      added++;
+      kho_log_('THÊM HÀNG', 'DANH MỤC', name, user || '', { text: 'ĐVT: ' + unit + ' | Nhóm: ' + (group || '(không có)') + ' | Dòng ' + newRow + ' sheet ' + C.SHEET_ITEMS });
+    });
+    if (added) {
+      SpreadsheetApp.flush();
+      CacheService.getScriptCache().remove('kho_items_v1');
+      kho_readItems_(ss);                         // đọc lại + nhớ tạm danh mục mới
+    }
+    return rename;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 
@@ -581,6 +669,7 @@ function kho_log_(action, typeLabel, key, user, detail) {
     sh.setColumnWidth(6, 600);
   }
   const lines = [];
+  if (detail.text) lines.push(detail.text);
   if (detail.ngay) lines.push('Ngày ' + detail.ngay + ' | ' + detail.kho + (detail.ghichu ? ' | ' + detail.ghichu : ''));
   if (detail.mon) lines.push('Sau: ' + detail.mon.join('; '));
   if (detail.truoc) lines.push('Trước: ' + detail.truoc.join('; '));

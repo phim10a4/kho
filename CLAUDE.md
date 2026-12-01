@@ -73,6 +73,8 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 - Lưu tức thì vào **hàng chờ trên máy** (localStorage `khoapp_outbox`), gửi nền; mất mạng vẫn lưu, tự gửi lại; nháp phiếu tự lưu.
 - Hiện tồn theo kho ngay lúc nhập; **xuất vượt tồn chỉ cảnh báo đỏ, vẫn cho lưu** (xem việc tồn đọng).
 - Phiếu đã ghi: lọc, tìm, sửa, xoá (kể cả phiếu đang chờ gửi / bị lỗi).
+- **Thêm món mới (web v2, 12/2026) – CHỈ ở phiếu NHẬP:** màn chọn hàng có nút "➕ THÊM MÓN MỚI" → hộp nhập tên (tự viết hoa chữ đầu, KHÔNG tự thêm dấu), chọn ĐVT (nút), chọn nhóm (cột D), gợi ý "Có phải món này không?" (giống ≥ 50%). Món mới đi kèm phiếu trong `payload.newItems`; server (`kho_addNewItems_`) chèn dòng **sau dòng cuối của nhóm** ở Tồn Kho: B tên, C ĐVT, D nhóm, E `DV000008`; cột ngoài B–O có công thức từng dòng thì chép từ dòng trên; F–O để trống cho script cũ. Đã có (không phân biệt hoa/thường) → dùng tên có sẵn. Ghi LICH_SU_APP "THÊM HÀNG". Phiếu XUẤT tìm không thấy → báo "Chưa có trong kho" + nút "Làm phiếu nhập"; server từ chối `newItems` của phiếu xuất. Mockup: `design/ThemMonMoi_mockup.png`.
+- **Ý tưởng tạm hoãn – Nhập nhanh** (dán tin Zalo / nói / chụp phiếu): mockup `design/NhapNhanh_mockup.png`. Hoàng không muốn tốn phí AI → nếu làm thì bản miễn phí (tách dòng "tên + số" trên máy, OCR Google Drive cho chữ in).
 - Tồn kho: theo kho, chỉ hàng còn tồn, bấm xem lịch sử món (cần mạng).
 
 ## 8. Quy trình phát hành
@@ -93,7 +95,10 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 - Hàm tiện ích: `khoXoaBoNhoTam()` – xoá cache CAI_DAT/danh mục để app thấy thay đổi ngay.
 
 ### Test
-- `cd tests && npm i && node sim.js` – giả lập app trong jsdom với server giả (mất mạng, gửi lại, bàn phím, chống trùng).
+- `cd tests && npm i && node sim.js` – giả lập app trong jsdom với server giả (mất mạng, gửi lại, bàn phím, chống trùng, thêm món mới).
+- `node server_sim.js` – chạy thật `apps-script/KhoApp.gs` trên Google Sheet giả (chèn món vào cuối nhóm, không trùng, lưu phiếu kèm món mới).
+- **Thứ tự phát hành khi đổi cả server lẫn web: `clasp push` + `clasp deploy` TRƯỚC, rồi mới `git push` web** (web mới + server cũ → phiếu lỗi).
+- `clasp push` báo "User has not enabled the Apps Script API" → Hoàng bật lại ở https://script.google.com/home/usersettings (đã gặp 01/12/2026 dù trước đó clone được).
 - Test thật: tạo phiếu ghi chú "TEST APP - se xoa" ở **KHO 19**, kiểm tra sheet, rồi **xoá bằng app** và kiểm tra lại đã sạch.
 
 ## 9. Việc còn tồn đọng

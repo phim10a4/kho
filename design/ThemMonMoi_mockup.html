@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Mockup Thêm món mới</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--brand:#43933c;--brand-l:#5dac43;--brand-d:#2f6b33;--brand-bg:#ecf8ea;--bg:#f3f7f2;--orange:#e65100;--red:#c62828;--line:#cfd8dc}
+  *{box-sizing:border-box}
+  body{margin:0;background:#dfe6dd;font-family:"Be Vietnam Pro",Arial,sans-serif;color:#1b1b1b;padding:26px}
+  h1{margin:0 0 4px;font-size:26px;color:var(--brand-d)}
+  .intro{margin:0 0 20px;font-size:16px;color:#455a64}
+  .row{display:flex;gap:22px;align-items:flex-start}
+  .col{width:360px}
+  .cap{font-weight:800;font-size:18px;margin:0 0 4px;color:var(--brand-d)}
+  .cap.x{color:var(--orange)}
+  .capsub{font-size:14px;color:#546e7a;margin:0 0 10px;min-height:58px}
+  .phone{width:360px;height:740px;background:var(--bg);border-radius:34px;border:10px solid #1f2a1f;overflow:hidden;position:relative;font-size:18px;display:flex;flex-direction:column}
+  .top{background:var(--brand-d);color:#fff;display:flex;align-items:center;gap:8px;padding:10px 12px;min-height:58px}
+  .top.x{background:var(--orange)}
+  .top .t{flex:1;font-weight:700;font-size:16px;line-height:1.2}
+  .top .done{background:#fff;color:var(--brand-d);border-radius:12px;padding:9px 13px;font-weight:800;font-size:16px}
+  .top.x .done{color:var(--orange)}
+  .sbox{background:#fff;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .inp{border:2px solid var(--brand);border-radius:12px;padding:11px 12px;font-size:18px;background:#fff}
+  .top.x + .sbox .inp{border-color:var(--orange)}
+  .list{flex:1;padding:0 12px;overflow:hidden}
+  .sec{font-size:14px;font-weight:800;color:#607d8b;margin:14px 2px 0}
+  .prow{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:13px 12px;margin-top:8px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  .prow .n{flex:1;font-size:17px}.prow .n .u{color:#78909c;font-size:13px}
+  .prow .tn{font-size:13px;color:var(--brand);font-weight:700}
+  .addnew{margin-top:16px;border:2px dashed var(--brand);background:var(--brand-bg);color:var(--brand-d);border-radius:14px;padding:15px 12px;font-weight:800;text-align:center;font-size:18px}
+  .addnew small{display:block;font-weight:500;font-size:13px;color:#4e7a4f;margin-top:2px}
+  .empty{text-align:center;color:#78909c;font-size:15px;margin-top:22px}
+  /* modal */
+  .dim{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:20px 20px 0 0;padding:16px 14px 16px}
+  .sheet h2{margin:0 0 12px;font-size:20px;color:var(--brand-d)}
+  .lb{font-weight:800;font-size:15px;color:#37474f;margin:12px 0 6px}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{border:2px solid var(--line);border-radius:12px;padding:8px 13px;font-size:16px;background:#fff}
+  .chip.on{background:var(--brand-d);border-color:var(--brand-d);color:#fff;font-weight:700}
+  .sel{border:2px solid var(--line);border-radius:12px;padding:11px 12px;font-weight:700;display:flex;justify-content:space-between}
+  .warn{background:#fff8e1;border:2px solid #ffd54f;border-radius:12px;padding:10px 12px;font-size:15px;margin-top:12px}
+  .warn b{display:block;margin-bottom:6px}
+  .warn .use{display:inline-block;background:#fff;border:2px solid #f9a825;border-radius:10px;padding:5px 10px;font-weight:700;font-size:14px}
+  .btns{display:flex;gap:10px;margin-top:16px}
+  .btn{flex:1;border-radius:14px;padding:14px;font-size:18px;font-weight:800;color:#fff;text-align:center;background:var(--brand)}
+  .btn.g{flex:none;background:#eceff1;color:#37474f;font-weight:600;font-size:16px}
+  /* phiếu */
+  .hd{background:var(--brand);color:#fff;display:flex;align-items:center;gap:8px;padding:12px;min-height:58px}
+  .hd h2{margin:0;font-size:19px;flex:1}
+  .body{flex:1;padding:12px}
+  .card{background:#fff;border-radius:14px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .r2{display:flex;gap:10px}.r2>div{flex:1}
+  .r2 .sel{padding:9px}
+  .it{display:flex;align-items:center;gap:8px;border-bottom:1px solid #eceff1;padding:9px 0}
+  .it:last-child{border-bottom:0}
+  .it .n{flex:1}.it .n b{display:block;font-size:17px}.it .n span{font-size:13px;color:#78909c}
+  .tag{display:inline-block;background:var(--orange);color:#fff;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:2px}
+  .q{background:var(--brand-bg);color:var(--brand-d);border-radius:12px;padding:8px 12px;font-weight:800;font-size:17px}
+  .add{border:2px dashed #9fcf92;color:var(--brand-d);border-radius:14px;padding:12px;font-weight:800;text-align:center;margin-top:8px}
+  .bar{background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:10px}
+  .bar .btn{padding:15px}
+  .note{font-size:13px;color:#546e7a;background:var(--brand-bg);border-radius:10px;padding:8px 10px}
+  /* xuất: thông báo */
+  .stop{margin-top:22px;background:#fff3e0;border:2px solid #ffb74d;border-radius:14px;padding:16px 14px;text-align:center}
+  .stop .ic{font-size:36px}
+  .stop b{display:block;font-size:18px;color:#bf360c;margin:6px 0}
+  .stop span{font-size:15px;color:#5d4037}
+  .stop .go{margin-top:12px;background:var(--brand);color:#fff;border-radius:12px;padding:12px;font-weight:800}
+</style>
+</head>
+<body>
+<h1>THÊM MÓN MỚI: chỉ ở phiếu NHẬP</h1>
+<p class="intro">Tìm không thấy thì thêm ngay trong lúc làm phiếu. Khi lưu, server chèn dòng vào cuối nhóm hàng ở sheet Tồn Kho (mã DV000008, không hiện trên app).</p>
+<div class="row">
+
+  <!-- 1. Nhập: tìm không thấy -->
+  <div class="col">
+    <p class="cap">① Phiếu nhập: tìm không thấy</p>
+    <p class="capsub">Cuối danh sách luôn có nút thêm món mới, điền sẵn chữ vừa gõ. Món gần giống vẫn hiện lên trên để chọn nếu đúng.</p>
+    <div class="phone">
+      <div class="top"><div class="t">Chọn hàng nhập<br><span style="font-weight:400;font-size:13px">KHO 19</span></div><div class="done">XONG</div></div>
+      <div class="sbox"><div class="inp">nấm đùi gà</div></div>
+      <div class="list">
+        <div class="sec">GẦN GIỐNG</div>
+        <div class="prow"><div class="n">Nấm đông cô<div class="u">kg</div></div><div class="tn">tồn 3</div></div>
+        <div class="prow"><div class="n">Nấm kim châm<div class="u">gói</div></div><div class="tn">tồn 12</div></div>
+        <div class="addnew">➕ THÊM MÓN MỚI<br>“nấm đùi gà”<small>chưa có trong danh mục</small></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Form thêm -->
+  <div class="col">
+    <p class="cap">② Điền 3 thứ, toàn bấm chọn</p>
+    <p class="capsub">Tên (sửa được), đơn vị, nhóm hàng. App tự viết hoa chữ đầu. Gần trùng tên thì hỏi lại.</p>
+    <div class="phone">
+      <div class="top"><div class="t">Chọn hàng nhập</div><div class="done">XONG</div></div>
+      <div class="sbox"><div class="inp">nấm đùi gà</div></div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <h2>➕ Thêm món mới</h2>
+        <div class="lb">Tên hàng</div>
+        <div class="inp">Nấm đùi gà</div>
+        <div class="lb">Đơn vị tính</div>
+        <div class="chips"><span class="chip on">kg</span><span class="chip">gói</span><span class="chip">hộp</span><span class="chip">thùng</span><span class="chip">bao</span><span class="chip">chai</span><span class="chip">cái</span><span class="chip">khác…</span></div>
+        <div class="lb">Nhóm hàng</div>
+        <div class="sel"><span>RAU CỦ - NẤM</span><span>▾</span></div>
+        <div class="warn"><b>⚠️ Có phải món này không?</b><span class="use">Nấm đùi gà Hàn Quốc (kg)</span> &nbsp;<span style="font-size:13px;color:#795548">bấm để dùng món có sẵn</span></div>
+        <div class="btns"><div class="btn g">Huỷ</div><div class="btn">THÊM VÀO PHIẾU</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Phiếu có món mới -->
+  <div class="col">
+    <p class="cap">③ Món mới nằm trong phiếu</p>
+    <p class="capsub">Có nhãn MỚI. Nhập số lượng như bình thường. Lưu phiếu là sheet Tồn Kho có thêm dòng, mất mạng thì tự gửi sau.</p>
+    <div class="phone">
+      <div class="hd"><span style="font-size:30px">‹</span><h2>PHIẾU NHẬP KHO</h2></div>
+      <div class="body">
+        <div class="card r2"><div><div class="lb" style="margin-top:0">Ngày</div><div class="sel">01/12/2026</div></div><div><div class="lb" style="margin-top:0">Kho</div><div class="sel">KHO 19 ▾</div></div></div>
+        <div class="card">
+          <div class="lb" style="margin-top:0">Hàng nhập (2 món)</div>
+          <div class="it"><div class="n"><b>Gạo ST25</b><span>bao · tồn 42</span></div><div class="q">10</div></div>
+          <div class="it"><div class="n"><b>Nấm đùi gà <span class="tag">MỚI</span></b><span>kg · RAU CỦ - NẤM</span></div><div class="q">5</div></div>
+          <div class="add">+ THÊM HÀNG</div>
+        </div>
+        <div class="note">ℹ️ Món mới được thêm vào cuối nhóm “RAU CỦ - NẤM” trong sheet Tồn Kho khi lưu phiếu.</div>
+      </div>
+      <div class="bar"><div class="btn g">Huỷ</div><div class="btn">LƯU PHIẾU</div></div>
+    </div>
+  </div>
+
+  <!-- 4. Xuất: không có -->
+  <div class="col">
+    <p class="cap x">④ Phiếu xuất: không cho thêm</p>
+    <p class="capsub">Tìm không thấy thì nhắc nhập kho trước. Có nút chuyển sang phiếu nhập luôn cho nhanh.</p>
+    <div class="phone">
+      <div class="top x"><div class="t">Chọn hàng xuất<br><span style="font-weight:400;font-size:13px">KHO 19</span></div><div class="done">XONG</div></div>
+      <div class="sbox"><div class="inp">nấm đùi gà</div></div>
+      <div class="list">
+        <div class="stop"><div class="ic">📦</div><b>Chưa có món này trong kho</b><span>Hàng phải được <b style="display:inline;font-size:15px;color:#2f6b33">NHẬP KHO</b> trước rồi mới xuất được.</span>
+          <div class="go">→ LÀM PHIẾU NHẬP</div></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

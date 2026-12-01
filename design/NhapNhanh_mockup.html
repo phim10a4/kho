@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Mockup Nhập nhanh</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--brand:#43933c;--brand-l:#5dac43;--brand-d:#2f6b33;--brand-bg:#ecf8ea;--bg:#f3f7f2;--orange:#e65100;--red:#c62828;--line:#cfd8dc}
+  *{box-sizing:border-box}
+  body{margin:0;background:#dfe6dd;font-family:"Be Vietnam Pro",Arial,sans-serif;color:#1b1b1b;padding:28px}
+  h1{margin:0 0 4px;font-size:26px;color:var(--brand-d)}
+  .intro{margin:0 0 22px;font-size:16px;color:#455a64}
+  .row{display:flex;gap:28px;align-items:flex-start}
+  .col{width:390px}
+  .cap{font-weight:800;font-size:18px;margin:0 0 4px;color:var(--brand-d)}
+  .capsub{font-size:14px;color:#546e7a;margin:0 0 10px;min-height:40px}
+  .phone{width:390px;height:780px;background:var(--bg);border-radius:36px;border:10px solid #1f2a1f;overflow:hidden;position:relative;font-size:18px;display:flex;flex-direction:column}
+  .hd{background:var(--brand-d);color:#fff;display:flex;align-items:center;gap:8px;padding:12px;min-height:60px}
+  .hd.x{background:var(--orange)}
+  .hd .b{font-size:32px;line-height:1;padding:0 4px}
+  .hd h2{margin:0;font-size:19px;flex:1}
+  .body{flex:1;overflow:hidden;padding:12px}
+  .card{background:#fff;border-radius:14px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .lb{font-weight:800;font-size:15px;color:#37474f;margin:0 0 6px}
+  .r2{display:flex;gap:10px}.r2>div{flex:1}
+  .sel{border:2px solid var(--line);border-radius:12px;padding:10px;font-weight:700;background:#fff}
+  .it{display:flex;align-items:center;gap:8px;border-bottom:1px solid #eceff1;padding:9px 0}
+  .it:last-child{border-bottom:0}
+  .it .n{flex:1}.it .n b{display:block;font-size:17px}.it .n span{font-size:13px;color:#78909c}
+  .q{background:var(--brand-bg);color:var(--brand-d);border-radius:12px;padding:8px 12px;font-weight:800;font-size:17px;white-space:nowrap}
+  .add{width:100%;border:2px dashed #9fcf92;color:var(--brand-d);border-radius:14px;padding:13px;font-weight:800;text-align:center;margin-top:8px}
+  .quick{width:100%;border:0;background:#fff3e0;color:#bf360c;border:2px solid #ffb74d;border-radius:14px;padding:13px;font-weight:800;text-align:center;margin-top:10px;position:relative}
+  .new{position:absolute;top:-10px;right:10px;background:var(--red);color:#fff;font-size:11px;border-radius:8px;padding:2px 7px}
+  .bar{background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:10px}
+  .btn{flex:1;border-radius:14px;padding:15px;font-size:19px;font-weight:800;color:#fff;text-align:center;background:var(--brand)}
+  .btn.o{background:var(--orange)}
+  .btn.g{flex:none;background:#eceff1;color:#37474f;font-size:16px;font-weight:600}
+  .ta{border:2px solid var(--brand);border-radius:14px;background:#fff;padding:12px;font-size:18px;line-height:1.5;min-height:250px;white-space:pre-line}
+  .tip{display:flex;gap:10px;align-items:center;background:var(--brand-bg);border-radius:12px;padding:10px 12px;font-size:15px;margin-top:10px;color:var(--brand-d)}
+  .tip .ic{font-size:26px}
+  .or{text-align:center;color:#90a4ae;font-size:14px;margin:12px 0 8px}
+  .cam{border:2px solid var(--line);background:#fff;border-radius:14px;padding:13px;font-weight:800;text-align:center}
+  .cam small{display:block;font-weight:400;font-size:13px;color:#78909c}
+  .found{font-size:15px;background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:10px}
+  .found b{color:var(--orange)}
+  .res{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:8px;border-left:8px solid var(--brand)}
+  .res.y{border-left-color:#f9a825}.res.r{border-left-color:var(--red)}
+  .res .ic{font-size:22px}
+  .res .n{flex:1;min-width:0}
+  .res .n b{display:block;font-size:17px}
+  .res .n span{font-size:13px;color:#78909c}
+  .res .n .w{color:#e65100;font-weight:700}
+  .res .n .e{color:var(--red);font-weight:700}
+  .pick{display:inline-block;margin-top:4px;border:2px solid #f9a825;border-radius:10px;padding:3px 9px;font-size:13px;font-weight:700;color:#8d6e00}
+  .pick.r{border-color:var(--red);color:var(--red)}
+  .legend{font-size:13px;color:#546e7a;margin:4px 2px 0}
+</style>
+</head>
+<body>
+<h1>NHẬP NHANH: phương án miễn phí (không dùng AI trả phí)</h1>
+<p class="intro">Dán tin nhắn Zalo, đọc bằng micro trên bàn phím, hoặc chụp phiếu in. App tự tách tên hàng + số lượng, so với danh mục Tồn Kho, nhân viên xem lại rồi mới đưa vào phiếu.</p>
+<div class="row">
+
+  <!-- MÀN 1 -->
+  <div class="col">
+    <p class="cap">① Màn phiếu: thêm 1 nút</p>
+    <p class="capsub">Mọi thứ giữ như cũ, chỉ thêm nút cam <b>NHẬP NHANH</b> dưới nút Thêm hàng.</p>
+    <div class="phone">
+      <div class="hd x"><span class="b">‹</span><h2>PHIẾU XUẤT KHO</h2></div>
+      <div class="body">
+        <div class="card r2">
+          <div><p class="lb">Ngày</p><div class="sel">30/11/2026</div></div>
+          <div><p class="lb">Kho</p><div class="sel">KHO 19 ▾</div></div>
+        </div>
+        <div class="card">
+          <p class="lb">Hàng xuất (chưa có món nào)</p>
+          <div class="add">+ THÊM HÀNG</div>
+          <div class="quick"><span class="new">MỚI</span>📋 NHẬP NHANH<br><span style="font-weight:500;font-size:14px">dán tin nhắn · nói · chụp phiếu</span></div>
+        </div>
+        <div class="card"><p class="lb">Lý do xuất</p><div class="sel" style="color:#90a4ae;font-weight:400">Bếp, bán lẻ…</div></div>
+      </div>
+      <div class="bar"><div class="btn g">Huỷ</div><div class="btn o">LƯU PHIẾU</div></div>
+    </div>
+  </div>
+
+  <!-- MÀN 2 -->
+  <div class="col">
+    <p class="cap">② Dán hoặc nói</p>
+    <p class="capsub">Một ô chữ to. Dán tin Zalo, hoặc bấm 🎤 trên bàn phím điện thoại để nói. Mỗi dòng một món.</p>
+    <div class="phone">
+      <div class="hd x"><span class="b">‹</span><h2>NHẬP NHANH</h2></div>
+      <div class="body">
+        <div class="ta">xuat kho 19
+gao st25 10 bao
+dau an 2 thung
+nuoc mam 3+2 chai
+hanh tim 1,5kg
+bot ngot ajinomoto 5 goi</div>
+        <div class="tip"><span class="ic">🎤</span><span>Ngại gõ? Bấm nút <b>micro</b> trên bàn phím rồi đọc: “gạo ST25 mười bao”</span></div>
+        <div class="or">hoặc</div>
+        <div class="cam">📷 CHỤP PHIẾU IN / HOÁ ĐƠN<small>đọc tốt chữ in; chữ viết tay có thể sai</small></div>
+      </div>
+      <div class="bar"><div class="btn g">Huỷ</div><div class="btn o">ĐỌC THỬ ›</div></div>
+    </div>
+  </div>
+
+  <!-- MÀN 3 -->
+  <div class="col">
+    <p class="cap">③ Xem lại rồi đưa vào phiếu</p>
+    <p class="capsub">🟢 khớp chắc · 🟡 gần đúng, bấm chọn lại · 🔴 không có trong danh mục. Chưa ghi gì vào sheet.</p>
+    <div class="phone">
+      <div class="hd x"><span class="b">‹</span><h2>KIỂM TRA (5 món)</h2></div>
+      <div class="body">
+        <div class="found">Nhận ra: <b>XUẤT</b> · <b>KHO 19</b></div>
+        <div class="res"><span class="ic">🟢</span><div class="n"><b>Gạo ST25</b><span>bao · tồn 42</span></div><div class="q">10</div></div>
+        <div class="res"><span class="ic">🟢</span><div class="n"><b>Dầu ăn Simply 5L</b><span>thùng · tồn 6</span></div><div class="q">2</div></div>
+        <div class="res"><span class="ic">🟢</span><div class="n"><b>Nước mắm Nam Ngư</b><span>chai · tồn 30</span></div><div class="q">3+2</div></div>
+        <div class="res y"><span class="ic">🟡</span><div class="n"><b>Hành tím</b><span class="w">gần đúng: “hanh tim”</span><br><span class="pick">Đổi món khác ▾</span></div><div class="q">1,5</div></div>
+        <div class="res r"><span class="ic">🔴</span><div class="n"><b>“bot ngot ajinomoto”</b><span class="e">không thấy trong danh mục</span><br><span class="pick r">Chọn món ▾</span><span class="pick r" style="margin-left:6px;border-color:#b0bec5;color:#607d8b">Bỏ dòng</span></div><div class="q">5</div></div>
+        <p class="legend">Số lượng vẫn sửa được bằng bàn phím máy tính như cũ.</p>
+      </div>
+      <div class="bar"><div class="btn g">‹ Sửa chữ</div><div class="btn o">ĐƯA VÀO PHIẾU</div></div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

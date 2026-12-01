@@ -217,6 +217,22 @@
   .prow .t{color:var(--brand)}
   .prow .have{background:var(--brand)}
   input[type=checkbox]{accent-color:var(--brand)}
+
+  /* thêm món mới */
+  .tag-new{display:inline-block;background:#e65100;color:#fff;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:2px;letter-spacing:.3px}
+  .addnew{display:block;width:100%;margin-top:16px;border:2px dashed var(--brand);background:var(--brand-bg);color:var(--brand-d);border-radius:14px;padding:15px 12px;font-weight:800;text-align:center;font-size:18px;font-family:inherit}
+  .addnew small{display:block;font-weight:500;font-size:13px;color:#4e7a4f;margin-top:2px}
+  .nostock{margin-top:18px;background:#fff3e0;border:2px solid #ffb74d;border-radius:14px;padding:16px 14px;text-align:center}
+  .nostock .ic{font-size:36px}
+  .nostock b{display:block;font-size:18px;color:#bf360c;margin:6px 0}
+  .nostock span{font-size:15px;color:#5d4037}
+  .nostock button{display:block;width:100%;margin-top:12px;border:0;background:var(--brand);color:#fff;border-radius:12px;padding:13px;font-weight:800;font-size:17px;font-family:inherit}
+  .ni .lb{margin-top:12px}
+  .ni .chips .chip{min-height:44px;padding:8px 13px}
+  .ni-warn{background:#fff8e1;border:2px solid #ffd54f;border-radius:12px;padding:10px 12px;font-size:15px;margin-top:12px}
+  .ni-warn b{display:block;margin-bottom:6px}
+  .ni-warn button{border:2px solid #f9a825;background:#fff;border-radius:10px;padding:6px 10px;font-weight:700;font-size:15px;margin:0 6px 6px 0;font-family:inherit;text-align:left}
+  .ni-err{color:var(--red);font-weight:700;font-size:15px;min-height:20px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -244,7 +260,10 @@ const UI = {
   RETRY_SEC: 20,              // mất mạng: thử gửi lại sau mỗi 20 giây
   CALL_TIMEOUT_SEC: 45,       // chờ server tối đa 45 giây rồi coi như mất mạng
   REFRESH_AFTER_MIN: 2,       // mở lại app sau 2 phút thì tải lại dữ liệu ngầm
-  SEARCH_LIMIT: 40            // số kết quả tìm kiếm tối đa
+  SEARCH_LIMIT: 40,           // số kết quả tìm kiếm tối đa
+  NEAR_LIMIT: 5,              // số món "gần giống" gợi ý khi tìm không thấy
+  NEAR_MIN: 0.45,             // độ giống tối thiểu (0–1) để gợi ý
+  UNIT_CHIPS: 10              // số nút đơn vị tính hiện sẵn khi thêm món mới
 };
 /* ========================================================= */
 
@@ -418,12 +437,25 @@ let ITEMS=[], ITEM_BY_NAME={};
 function buildIndex(){
   ITEMS = S.base.items.map(r => ({name:r[0], unit:r[1], group:r[2], n:norm(r[0])}));
   ITEM_BY_NAME = {}; ITEMS.forEach(i => { ITEM_BY_NAME[i.name]=i; });
+  // Món mới thêm trên máy, chưa có trên server: trong hàng chờ + trong phiếu đang điền
+  const extra = [];
+  S.outbox.forEach(op => { if (op.op==='save' && op.payload.newItems) extra.push(...op.payload.newItems); });
+  if (S.form) S.form.lines.forEach(l => { if (l.nu) extra.push({name:l.name, unit:l.nu.unit, group:l.nu.group}); });
+  extra.forEach(x => addLocalItem(x.name, x.unit, x.group));
 }
+function addLocalItem(name, unit, group){
+  if (ITEM_BY_NAME[name]) return ITEM_BY_NAME[name];
+  const it = {name, unit, group, n:norm(name), isNew:true};
+  ITEMS.push(it); ITEM_BY_NAME[name] = it;
+  return it;
+}
+function isNewItem(name){ const it = ITEM_BY_NAME[name]; return !!(it && it.isNew); }
 function unitOf(name){ const it=ITEM_BY_NAME[name]; return it ? it.unit : ''; }
 
 /** Dữ liệu hiển thị = dữ liệu server + các thao tác còn đang chờ gửi */
 function derive(){
   const b = S.base; if (!b) return;
+  buildIndex();
   const d = { khos:b.khos, stock: JSON.parse(JSON.stringify(b.stock||{})),
               recent: (b.recent||[]).map(g => Object.assign({}, g, {lines:g.lines.slice()})) };
   S.outbox.forEach(op => {
@@ -636,6 +668,7 @@ function openForm(type, phieu){
     if (d && d.lines && d.lines.length){ f.date=d.date||f.date; f.kho=d.kho||f.kho; f.note=d.note||''; f.lines=d.lines; f.dirty=true; f.restored=true; }
   }
   S.form = f; S.screen = type;
+  buildIndex();                                   // nháp có thể chứa món mới chưa gửi
   renderForm();
   if (f.restored) toast('Đã mở lại phiếu đang điền dở');
 }
@@ -675,14 +708,16 @@ function renderItems(){
   box.innerHTML = f.lines.length ? f.lines.map((l,i) => {
     const q = parseQty(l.qty), u = unitOf(l.name);
     let sub = '', warn = false;
+    const nw = isNewItem(l.name);
     if (!ITEM_BY_NAME[l.name]){ sub = 'Không có trong danh mục'; warn = true; }
+    else if (nw && f.type==='NHAP'){ sub = 'Món mới · ' + esc(ITEM_BY_NAME[l.name].group || 'chưa có nhóm'); }
     else if (f.kho){
       const ton = tonForForm(l.name);
       sub = 'Tồn '+f.kho.replace(/^KHO\s*/,'')+': '+fmtNum(ton);
       if (f.type==='XUAT' && q > ton){ sub += ' — xuất nhiều hơn tồn!'; warn = true; }
     }
     if (HAS_OP.test(l.qty)) sub = esc(l.qty)+' · ' + sub;
-    return '<div class="it"><div class="nm"><b>'+(i+1)+'. '+esc(l.name)+'</b><div class="sub'+(warn?' warn':'')+'">'+sub+'</div></div>'+
+    return '<div class="it"><div class="nm"><b>'+(i+1)+'. '+esc(l.name)+(nw?' <span class="tag-new">MỚI</span>':'')+'</b><div class="sub'+(warn?' warn':'')+'">'+sub+'</div></div>'+
       '<button class="q" data-q="'+i+'">'+(q && !isNaN(q) ? fmtNum(q) : '?')+' '+esc(u)+'</button>'+
       '<button class="x" data-x="'+i+'">✕</button></div>';
   }).join('') : '<div class="empty-note">Chưa có món nào. Bấm “+ THÊM HÀNG”.</div>';
@@ -742,25 +777,119 @@ function renderPicker(){
   const have = {}; f.lines.forEach(l => { have[l.name] = (have[l.name]||0) + (parseQty(l.qty)||0); });
   const row = it => {
     const t = stockOf(it.name, f.kho);
-    return '<div class="prow" data-p="'+esc(it.name)+'"><div class="n">'+esc(it.name)+' <span class="u">('+esc(it.unit)+')</span></div>'+
+    return '<div class="prow" data-p="'+esc(it.name)+'"><div class="n">'+esc(it.name)+(it.isNew?' <span class="tag-new">MỚI</span>':'')+' <span class="u">('+esc(it.unit)+')</span></div>'+
       (have[it.name] ? '<span class="have">✓ '+esc(fmtNum(have[it.name]))+'</span>' : (t ? '<span class="t">tồn '+fmtNum(t)+'</span>' : ''))+'</div>';
   };
+  const isN = f.type==='NHAP', q = PK_Q.trim();
   let html = '';
-  if (PK_Q.trim()){
+  if (q){
     const res = searchItems(PK_Q);
-    html = res.length ? res.map(row).join('') : '<p class="empty-note">Không tìm thấy “'+esc(PK_Q)+'”. Thử gõ chữ khác, hoặc báo kế toán thêm hàng mới vào danh mục.</p>';
+    if (res.length) html = res.map(row).join('');
+    else {
+      const near = nearItems(q, UI.NEAR_LIMIT, UI.NEAR_MIN);
+      html = near.length ? '<div class="sec">GẦN GIỐNG</div>' + near.map(row).join('') : '';
+    }
+    if (isN){
+      // Phiếu NHẬP: luôn cho thêm món mới (trừ khi đã có đúng tên này)
+      if (!ITEMS.some(it => it.n === norm(q)))
+        html += '<button class="addnew" id="pkAddNew">➕ THÊM MÓN MỚI<br>“'+esc(q)+'”<small>chưa có trong danh mục</small></button>';
+    } else if (!res.length){
+      // Phiếu XUẤT: không cho thêm – phải nhập kho trước
+      html += '<div class="nostock"><div class="ic">📦</div><b>Chưa có món “'+esc(q)+'” trong kho</b>'+
+        '<span>Hàng phải được <b style="display:inline;font-size:15px;color:var(--brand-d)">NHẬP KHO</b> trước rồi mới xuất được.</span>'+
+        '<button id="pkGoNhap">→ LÀM PHIẾU NHẬP</button></div>';
+    }
   } else {
     html = '<p class="empty-note">Gõ vài chữ tên hàng vào ô phía trên để tìm (không cần dấu).</p>';
   }
   list.innerHTML = html;
   list.querySelectorAll('[data-p]').forEach(r => r.onclick = () => pickItem(r.dataset.p));
+  if ($('pkAddNew')) $('pkAddNew').onclick = () => openNewItem(q);
+  if ($('pkGoNhap')) $('pkGoNhap').onclick = () => { closePicker(); openForm('NHAP'); window.scrollTo(0,0); };
 }
+
+/* ---------- gần giống (gõ sai, thiếu chữ) ---------- */
+function bigrams(s){ s = s.replace(/ /g,''); const a = []; for (let i=0;i<s.length-1;i++) a.push(s.substr(i,2)); return a; }
+function similar(a, b){
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const A = bigrams(a), B = bigrams(b); if (!A.length || !B.length) return 0;
+  const m = {}; A.forEach(x => m[x] = (m[x]||0)+1);
+  let c = 0; B.forEach(x => { if (m[x] > 0){ m[x]--; c++; } });
+  let s = 2*c/(A.length+B.length);
+  if (a.length >= 3 && b.length >= 3 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0)) s = Math.max(s, 0.6);
+  return s;
+}
+function nearItems(q, limit, min){
+  const nq = norm(q);
+  return ITEMS.map(it => ({it, s:similar(nq, it.n)})).filter(r => r.s >= min)
+    .sort((a,b) => b.s-a.s).slice(0, limit).map(r => r.it);
+}
+
+/* ---------- thêm món mới (chỉ phiếu NHẬP) ---------- */
+function cleanName(s){ s = String(s||'').replace(/\s+/g,' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1); }
+function unitChoices(){
+  const cnt = {}; ITEMS.forEach(it => { const u = String(it.unit||'').trim(); if (u) cnt[u] = (cnt[u]||0)+1; });
+  return Object.keys(cnt).sort((a,b) => cnt[b]-cnt[a]).slice(0, UI.UNIT_CHIPS);
+}
+function groupChoices(){
+  const seen = {}, out = [];
+  ITEMS.forEach(it => { const g = String(it.group||'').trim(); if (g && !seen[g]){ seen[g]=1; out.push(g); } });
+  return out;
+}
+function openNewItem(q){
+  const s = $('pkSearch'); if (s) s.blur();
+  const units = unitChoices(), groups = groupChoices();
+  const st = { unit:'', group:'' };
+  const m = modal('<div class="ni"><h2>➕ Thêm món mới</h2>'+
+    '<span class="lb">Tên hàng (gõ có dấu)</span><input class="txt" id="niName" autocomplete="off" maxlength="120" value="'+esc(cleanName(q))+'">'+
+    '<div id="niWarn"></div>'+
+    '<span class="lb">Đơn vị tính</span><div class="chips" id="niUnits">'+
+      units.map(u => '<button class="chip" data-u="'+esc(u)+'">'+esc(u)+'</button>').join('')+
+      '<button class="chip" data-u="">khác…</button></div>'+
+    '<input class="txt hidden" id="niUnitOther" placeholder="Gõ đơn vị (vd: vỉ, khay)" autocomplete="off" maxlength="20" style="margin-top:8px">'+
+    '<span class="lb">Nhóm hàng</span><select class="txt" id="niGroup"><option value="">– Chọn nhóm –</option>'+
+      groups.map(g => '<option>'+esc(g)+'</option>').join('')+'</select>'+
+    '<div class="ni-err" id="niErr"></div>'+
+    '<div class="acts"><button class="btn-gray" id="niNo">Huỷ</button><button class="btn-green" id="niOk">THÊM VÀO PHIẾU</button></div></div>');
+  const nameIn = m.querySelector('#niName'), other = m.querySelector('#niUnitOther'), sel = m.querySelector('#niGroup');
+  const showWarn = () => {
+    const nm = cleanName(nameIn.value), near = nm ? nearItems(nm, 3, 0.5) : [];
+    m.querySelector('#niWarn').innerHTML = near.length ? '<div class="ni-warn"><b>⚠️ Có phải món này không? Bấm để dùng món có sẵn:</b>'+
+      near.map(it => '<button data-use="'+esc(it.name)+'">'+esc(it.name)+' ('+esc(it.unit)+')</button>').join('')+'</div>' : '';
+    m.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { closeModal(); pickItem(b.dataset.use); });
+    if (!st.group && near[0] && near[0].group){ st.group = near[0].group; sel.value = st.group; }   // đoán nhóm theo món gần giống
+  };
+  m.querySelectorAll('[data-u]').forEach(b => b.onclick = () => {
+    m.querySelectorAll('[data-u]').forEach(x => x.classList.remove('on')); b.classList.add('on');
+    st.unit = b.dataset.u;
+    other.classList.toggle('hidden', !!st.unit);
+    if (!st.unit) other.focus();
+  });
+  sel.onchange = () => { st.group = sel.value; };
+  nameIn.oninput = showWarn;
+  m.querySelector('#niNo').onclick = closeModal;
+  m.querySelector('#niOk').onclick = () => {
+    const name = cleanName(nameIn.value), unit = (st.unit || other.value).replace(/\s+/g,' ').trim(), group = sel.value;
+    const err = !name ? 'Chưa có tên hàng' : !unit ? 'Chưa chọn đơn vị tính' : !group ? 'Chưa chọn nhóm hàng' : '';
+    if (err){ m.querySelector('#niErr').textContent = err; return; }
+    const same = ITEMS.find(it => it.name.toLowerCase() === name.toLowerCase());
+    closeModal();
+    if (same){ toast('Đã có “'+same.name+'” trong danh mục – dùng món này'); pickItem(same.name); return; }
+    addLocalItem(name, unit, group);
+    pickItem(name);
+  };
+  showWarn();
+}
+
 function pickItem(name){
   const f = S.form;
   const s = $('pkSearch'); if (s) s.blur();
   const idx = f.lines.findIndex(l => l.name === name);
   openKeypad(name, idx >= 0 ? f.lines[idx].qty : '', v => {
-    if (idx >= 0) f.lines[idx].qty = v; else f.lines.push({name, qty:v});
+    const it = ITEM_BY_NAME[name];
+    if (idx >= 0) f.lines[idx].qty = v;
+    else f.lines.push(it && it.isNew && f.type==='NHAP' ? {name, qty:v, nu:{unit:it.unit, group:it.group}} : {name, qty:v});
     saveDraft();
     toast('✓ '+name+': '+fmtNum(parseQty(v))+' '+unitOf(name));
     PK_Q = ''; if ($('pkSearch')) $('pkSearch').value = '';
@@ -874,6 +1003,12 @@ async function savePhieu(){
   if (!ok) return;
 
   const payload = { type:f.type, date:f.date, kho:f.kho, note:f.note, user:S.user, lines:f.lines.map(l => ({name:l.name, qty:l.qty})) };
+  if (isN){   // món mới (chưa có trên server) đi kèm phiếu – server thêm vào sheet Tồn Kho trước khi ghi phiếu
+    const nu = [], seen = {};
+    f.lines.forEach(l => { const it = ITEM_BY_NAME[l.name];
+      if (it && it.isNew && !seen[l.name]){ seen[l.name] = 1; nu.push({name:it.name, unit:it.unit, group:it.group}); } });
+    if (nu.length) payload.newItems = nu;
+  }
   const qop = f.errQid && S.outbox.find(o => o.qid === f.errQid);
   if (qop){
     if (qop.payload.key){ payload.key = qop.payload.key; payload.newKey = qop.payload.newKey; } else payload.id = qop.payload.id;
