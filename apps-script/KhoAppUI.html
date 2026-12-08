@@ -278,6 +278,11 @@
   .pv{display:flex;align-items:center;gap:8px;border-bottom:1px solid #f0ecf7;padding:9px 2px;cursor:pointer}
   .pv:last-child{border-bottom:0} .pv .n{flex:1;min-width:0;font-size:16px} .pv .n small{display:block;color:#8a7aa6;font-size:12.5px}
   .pv .q{font-weight:800;white-space:nowrap}
+  .pv.bad{background:#fff4e5;border-radius:10px;padding:9px 8px} .tag-chk{display:inline-block;font-size:11.5px;font-weight:800;background:#e65100;color:#fff;border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:2px}
+  .ocrbtn{width:100%;border:0;border-radius:14px;background:var(--dt-grad);color:#fff;font-family:inherit;font-weight:800;font-size:18px;padding:16px 10px;margin:0 0 10px;box-shadow:0 6px 16px rgba(75,42,134,.25)}
+  .ocrbtn small{display:block;font-weight:500;font-size:13px;opacity:.9}
+  .ocrok{background:#e8f5e9;color:#1b5e20;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:15px} .ocrwarn{background:#fff4e5;color:#8a3b00;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:15px}
+  .ocrbar{height:12px;border-radius:6px;background:#eee;overflow:hidden;margin:12px 0 4px} .ocrbar i{display:block;height:100%;background:var(--dt-grad);width:0;transition:width .3s}
   table.res{width:100%;border-collapse:collapse;font-size:15px}
   table.res th{font-size:12px;color:#6b7a6e;text-align:right;padding:4px 3px;border-bottom:1.5px solid #e0d8ee} table.res th:first-child{text-align:left}
   table.res td{padding:7px 3px;border-bottom:1px solid #f0ecf7;text-align:right;white-space:nowrap} table.res td:first-child{text-align:left;white-space:normal}
@@ -344,7 +349,7 @@ function cleanErr(e){ return errMsg(e).replace(/^.*?KHO\|/, ''); }
 /* ---------- tiện ích ---------- */
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function norm(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/\s+/g,' ').trim(); }
+function norm(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[đð]/g,'d').replace(/\s+/g,' ').trim(); }
 function fmtNum(n){ return (Math.round(n*1000)/1000).toLocaleString('vi-VN', {maximumFractionDigits:3}); }
 function fmtDate(s){ if(!s) return '(không rõ ngày)'; const p=s.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
 function pad(n){ return String(n).padStart(2,'0'); }
@@ -1493,6 +1498,7 @@ let NO = null;
 function openNewOrder(){
   S.screen='neworder'; S.form=null;
   NO = lsJSON('order_draft') || {unit:'', date:todayStr(0), title:'', text:'', fix:{}, titleTyped:false};
+  NO.qfix = NO.qfix || {};
   setHeader('Tạo đơn mới', true, true);
   $('main').innerHTML =
     '<div class="card"><span class="lb">Đơn vị đặt hàng</span><div class="chips" id="noUnit">'+
@@ -1501,9 +1507,11 @@ function openNewOrder(){
       '<div class="row2" style="margin-top:12px"><div class="f"><span class="lb">Ngày giao</span><input type="date" class="txt date" id="noDate" value="'+esc(NO.date)+'"></div>'+
       '<div class="f" style="flex:1.4"><span class="lb">Tên đơn</span><input class="txt" id="noTitle" value="'+esc(NO.title)+'" placeholder="vd: BLP 8/12 – Cam Ranh" autocomplete="off"></div></div></div>'+
     '<div class="card"><span class="lb">Bảng đơn hàng</span>'+
+      '<button class="ocrbtn" id="noPhoto">📷 ĐỌC ĐƠN TỪ ẢNH<small>chụp hoặc chọn ảnh bảng Excel</small></button><input type="file" accept="image/*" id="noFile" class="hidden">'+
       '<button class="add-dash p" style="margin:0 0 10px" id="noPaste">📋 DÁN TỪ EXCEL</button>'+
       '<textarea class="txt" id="noText" placeholder="Chép bảng đơn trong Excel rồi dán vào đây.\nHoặc gõ mỗi dòng: tên hàng + số, vd:\nGà loại I CĐ 20\nChả lụa 250">'+esc(NO.text)+'</textarea>'+
       '<p class="muted" style="margin:6px 0 0">App tự lấy tên món + cột <b>Tổng</b> (bỏ các cột tên tàu).</p></div>'+
+    '<div id="noOcr"></div>'+
     '<div class="card"><span class="lb" id="noCnt">Món trong đơn</span><div id="noPrev"></div></div>';
   const save = () => lsSet('order_draft', JSON.stringify(NO));
   document.querySelectorAll('#noUnit [data-u]').forEach(b => b.onclick = () => { NO.unit = b.dataset.u; save();
@@ -1511,8 +1519,10 @@ function openNewOrder(){
   $('noDate').onchange = e => { NO.date = e.target.value; save(); };
   $('noTitle').oninput = e => { NO.title = e.target.value; NO.titleTyped = true; save(); };
   $('noText').oninput = e => { NO.text = e.target.value; save(); renderNewOrder(); };
+  $('noPhoto').onclick = () => $('noFile').click();
+  $('noFile').onchange = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) readOrderPhoto(f); };
   $('noPaste').onclick = async () => {
-    try{ const t = await navigator.clipboard.readText(); if (!t) throw 0; NO.text = t; $('noText').value = t; save(); renderNewOrder(); toast('Đã dán bảng đơn'); }
+    try{ const t = await navigator.clipboard.readText(); if (!t) throw 0; NO.text = t; NO.qfix = {}; $('noText').value = t; save(); renderNewOrder(); toast('Đã dán bảng đơn'); }
     catch(e){ $('noText').focus(); toast('Bấm giữ vào ô bên dưới rồi chọn “Dán”'); }
   };
   $('savebar').classList.remove('hidden');
@@ -1525,7 +1535,9 @@ function newOrderLines(){
     const fixed = NO.fix[l.raw];
     const it = fixed ? DT_BY_NAME[fixed] || {name:fixed} : DT_ITEMS.find(x => x.n === norm(l.raw));
     const name = it ? it.name : l.raw;
-    return {raw:l.raw, name, known: !!it, unit: l.unit || (it && it.unit) || unitOf(name) || 'kg', ord:l.qty};
+    const q = NO.qfix && NO.qfix[l.raw];
+    return {raw:l.raw, name, known: !!it, unit: l.unit || (it && it.unit) || unitOf(name) || 'kg', ord: q > 0 ? q : l.qty, qfixed: q > 0,
+      chk: !!(NO.ocr && NO.ocr.text === NO.text && NO.ocr.bad[norm(l.raw)] && !(q > 0))};
   })};
 }
 function renderNewOrder(){
@@ -1540,22 +1552,72 @@ function renderNewOrder(){
   lsSet('order_draft', JSON.stringify(NO));
   $('noCnt').textContent = 'Món trong đơn' + (p.lines.length ? ' ('+p.lines.length+')' : '');
   const nNew = p.lines.filter(l => !l.known).length;
+  renderOcrNote(p);
   box.innerHTML = p.lines.length ? (nNew ? '<div class="dt-note">Món có nhãn <span class="tag-new">MỚI</span> là tên chưa từng có ở hàng dự trữ. Bấm vào để chọn tên có sẵn nếu là cùng một món.</div>' : '')+
-    p.lines.map((l,i) => '<div class="pv" data-i="'+i+'"><div class="n">'+esc(l.name)+(l.known?'':' <span class="tag-new">MỚI</span>')+
+    p.lines.map((l,i) => '<div class="pv'+(l.chk?' bad':'')+'" data-i="'+i+'"><div class="n">'+esc(l.name)+(l.known?'':' <span class="tag-new">MỚI</span>')+(l.chk?' <span class="tag-chk">⚠ XEM LẠI SỐ</span>':'')+(l.qfixed?' <span class="muted">(đã sửa số)</span>':'')+
       (l.name!==l.raw?'<small>trên đơn: '+esc(l.raw)+'</small>':'')+'</div><div class="q">'+fmtNum(l.ord)+' '+esc(l.unit)+'</div></div>').join('')
     : '<p class="empty-note">Chưa đọc được món nào. Dán bảng đơn vào ô phía trên.</p>';
   box.querySelectorAll('[data-i]').forEach(r => r.onclick = () => fixOrderName(p.lines[+r.dataset.i]));
   $('saveBtn').textContent = 'TẠO ĐƠN' + (p.lines.length ? ' ('+p.lines.length+' món)' : '');
 }
 function fixOrderName(l){
-  const near = nearItems(l.raw, 5, 0.35, DT_ITEMS);
+  const near = nearItems(l.raw, 5, 0.35, DT_ITEMS).filter(it => it.name !== l.name);
   const m = modal('<h2>'+esc(l.raw)+'</h2><p class="muted">Trên đơn ghi: '+esc(l.raw)+' · '+fmtNum(l.ord)+' '+esc(l.unit)+'</p>'+
+    '<span class="lb">Số lượng đặt ('+esc(l.unit)+')</span><div class="row2"><input class="txt" id="fxQ" inputmode="decimal" value="'+esc(toVN(String(l.ord)))+'" autocomplete="off" style="font-size:22px;font-weight:800">'+
+      '<button class="btn-blue" style="background:var(--dt);border:0;border-radius:12px;color:#fff;font-weight:800;padding:0 18px;white-space:nowrap;flex:0 0 auto" id="fxQok">LƯU SỐ</button></div>'+
+    (NO_IMG ? '<button class="userbtn" style="font-size:16px" id="fxImg">🖼 Xem ảnh đơn để so</button>' : '')+
     (near.length ? '<span class="lb">Dùng tên có sẵn</span>'+near.map(it => '<button class="userbtn" style="font-size:18px" data-n="'+esc(it.name)+'">'+esc(it.name)+
       (it.dt?' <span class="muted">(đã có ở dự trữ)</span>':'')+'</button>').join('') : '')+
-    '<div class="acts"><button class="btn-red" id="fxDel">Bỏ dòng này</button><button class="btn-gray" id="fxKeep">Giữ tên như đơn</button></div>');
+    '<div class="acts"><button class="btn-red" id="fxDel">Bỏ dòng này</button><button class="btn-gray" id="fxKeep">'+(l.known && !NO.fix[l.raw] ? 'Đóng' : 'Giữ tên như đơn')+'</button></div>');
   m.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { NO.fix[l.raw] = b.dataset.n; closeModal(); renderNewOrder(); });
   m.querySelector('#fxKeep').onclick = () => { delete NO.fix[l.raw]; closeModal(); renderNewOrder(); };
+  m.querySelector('#fxQok').onclick = () => { const v = numVN(m.querySelector('#fxQ').value) || Number(String(m.querySelector('#fxQ').value).replace(',','.'));
+    if (!(v > 0)){ toast('Số lượng chưa đúng', true); return; } NO.qfix[l.raw] = Math.round(v*1000)/1000; closeModal(); renderNewOrder(); toast('Đã sửa: '+fmtNum(v)+' '+l.unit); };
+  if (m.querySelector('#fxImg')) m.querySelector('#fxImg').onclick = () => { closeModal(); showOrderPhoto(() => fixOrderName(l)); };
   m.querySelector('#fxDel').onclick = () => { NO.fix[l.raw] = ''; closeModal(); renderNewOrder(); };
+}
+/* ---------- đọc đơn từ ảnh: giao diện ---------- */
+let NO_IMG = '';       // ảnh đơn vừa đọc (chỉ giữ trong bộ nhớ, không lưu, không gửi đi)
+async function readOrderPhoto(file){
+  if (NO_IMG) URL.revokeObjectURL(NO_IMG);
+  NO_IMG = URL.createObjectURL(file);
+  const m = modal('<h2>📷 Đang đọc ảnh…</h2><div class="ocrbar"><i id="ocrBar"></i></div><p class="muted" id="ocrTxt">Lần đầu cần mạng để tải bộ đọc chữ (~4 MB), những lần sau nhanh hơn.</p>');
+  const bar = m.querySelector('#ocrBar'); bar.style.width = '3%';
+  try{
+    const res = await ocrFromFile(file, f => { bar.style.width = Math.max(3, Math.round(f*100))+'%'; m.querySelector('#ocrTxt').textContent = 'Đang đọc từng ô của bảng… '+Math.round(f*100)+'%'; });
+    closeModal();
+    if (!res.ok || !res.rows.length){
+      modal('<h2>Chưa đọc được ảnh này</h2><div class="errbox">Không tìm thấy bảng có đường kẻ ô trong ảnh.</div><p>Hãy chụp màn hình bảng Excel (rõ các đường kẻ), hoặc dùng nút <b>DÁN TỪ EXCEL</b>.</p><div class="acts"><button class="btn-gray" onclick="closeModal()">Đã hiểu</button></div>');
+      return;
+    }
+    const o = ocrToOrder(res);
+    NO.text = o.text; NO.fix = {}; NO.qfix = {}; NO.ocr = Object.assign({text:o.text}, o.check);
+    if (!NO.titleTyped && res.title){ NO.title = res.title; $('noTitle').value = res.title; }
+    else if (!NO.titleTyped){ NO.title = ''; $('noTitle').value = ''; }
+    $('noText').value = NO.text; lsSet('order_draft', JSON.stringify(NO));
+    renderNewOrder();
+    const box = $('noOcr'); if (box) box.scrollIntoView({block:'start', behavior:'smooth'});
+  }catch(e){
+    closeModal();
+    modal('<h2>Chưa đọc được ảnh</h2><div class="errbox">'+esc(e && e.message || String(e))+'</div><p class="muted">Đọc ảnh cần mạng ở lần đầu. Có thể dùng nút DÁN TỪ EXCEL.</p><div class="acts"><button class="btn-gray" onclick="closeModal()">Đóng</button></div>');
+  }
+}
+function renderOcrNote(p){
+  const box = $('noOcr'); if (!box) return;
+  const o = NO.ocr;
+  if (!o || o.text !== NO.text){ box.innerHTML = ''; return; }
+  const sum = Math.round(p.lines.reduce((s,l) => s + l.ord, 0)*1000)/1000, nChk = p.lines.filter(l => l.chk).length;
+  const img = NO_IMG ? ' <a href="#" id="ocrImg">🖼 xem ảnh</a>' : '';
+  if (o.grand > 0 && Math.abs(sum - o.grand) < 1e-6 && !nChk)
+    box.innerHTML = '<div class="ocrok">✓ Đã đọc <b>'+p.lines.length+' món</b> từ ảnh. Tổng các món <b>'+fmtNum(sum)+'</b> khớp dòng TỔNG CỘNG.'+img+'</div>';
+  else box.innerHTML = '<div class="ocrwarn">⚠ '+(o.grand > 0 ? 'Tổng các món <b>'+fmtNum(sum)+'</b> khác dòng TỔNG CỘNG <b>'+fmtNum(o.grand)+'</b>.' : 'Không thấy dòng TỔNG CỘNG để đối chiếu.')+
+    ' So lại với ảnh'+(nChk ? ' các dòng có dấu <b>⚠ XEM LẠI SỐ</b> (bấm vào dòng để sửa)' : '')+'.'+img+'</div>';
+  if ($('ocrImg')) $('ocrImg').onclick = e => { e.preventDefault(); showOrderPhoto(); };
+}
+function showOrderPhoto(after){
+  const m = modal('<h2>Ảnh đơn</h2><div style="overflow:auto;max-height:65vh;border-radius:10px;border:1px solid #ddd"><img src="'+NO_IMG+'" style="display:block;width:160%;max-width:none"></div>'+
+    '<div class="acts"><button class="btn-gray" id="phClose">Đóng</button></div>');
+  m.querySelector('#phClose').onclick = () => { closeModal(); if (after) after(); };
 }
 function createOrder(){
   const p = newOrderLines(), errs = [];
@@ -1570,6 +1632,142 @@ function createOrder(){
   putOrder(o); lsDel('order_draft'); NO = null;
   toast('✔ Đã tạo đơn '+merged.length+' món');
   showWeigh(o.id);
+}
+
+/* =================== ĐỌC ĐƠN TỪ ẢNH (miễn phí, chạy ngay trên điện thoại) ===================
+ * Ảnh chụp bảng Excel → tìm đường kẻ ô → đọc riêng từng ô (Tesseract, bộ chữ tiếng Việt ~1,7 MB, tải 1 lần)
+ * → lấy cột Tên hàng, ĐVT, Tổng. Kiểm tra: tổng các món = dòng TỔNG CỘNG; không khớp thì đọc thêm các ô
+ * từng tàu để tìm dòng sai và đánh dấu "kiểm tra". Ảnh KHÔNG gửi đi đâu. */
+const OCR_CFG = {
+  LIB: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
+  MAX_W: 2200,       // ảnh rộng hơn thì thu nhỏ (ảnh chụp bằng camera)
+  DARK: 170          // độ tối coi là mực (0–255)
+};
+function ocrGrid(data, W, H){
+  const g = new Uint8Array(W*H);
+  for (let i=0;i<W*H;i++) g[i] = (0.299*data[i*4]+0.587*data[i*4+1]+0.114*data[i*4+2]) < OCR_CFG.DARK ? 1 : 0;
+  const kill = new Uint8Array(W*H), hc = new Int32Array(H), vc = new Int32Array(W);
+  const LH = Math.max(25, W*0.04|0), LV = 22;
+  for (let y=0;y<H;y++){ let s=-1; for (let x=0;x<=W;x++){ const d = x<W && g[y*W+x]; if (d && s<0) s=x;
+    if (!d && s>=0){ if (x-s>=LH){ for (let k=s;k<x;k++) kill[y*W+k]=1; hc[y]+=x-s; } s=-1; } } }
+  for (let x=0;x<W;x++){ let s=-1; for (let y=0;y<=H;y++){ const d = y<H && g[y*W+x]; if (d && s<0) s=y;
+    if (!d && s>=0){ if (y-s>=LV){ for (let k=s;k<y;k++) kill[k*W+x]=1; vc[x]+=y-s; } s=-1; } } }
+  const lines = (c, n) => { let mx = 0; for (let i=0;i<n;i++) if (c[i]>mx) mx=c[i];
+    const out=[]; let s=-1; for (let i=0;i<=n;i++){ const on = i<n && mx>0 && c[i] >= mx*0.25; if (on && s<0) s=i; if (!on && s>=0){ out.push([s,i-1]); s=-1; } } return out; };
+  const bin = new Uint8Array(W*H), gray = new Uint8Array(W*H);
+  for (let i=0;i<W*H;i++){ bin[i] = g[i] && !kill[i] ? 1 : 0; gray[i] = kill[i] ? 255 : Math.round(0.299*data[i*4]+0.587*data[i*4+1]+0.114*data[i*4+2]); }
+  return {bin, gray, W, H, xs:lines(vc, W), ys:lines(hc, H)};
+}
+function ocrInk(G, c){ let n=0; for (let y=c.y0+2;y<c.y1-2;y++) for (let x=c.x0+2;x<c.x1-2;x++) n += G.bin[y*G.W+x]; return n; }
+/** ảnh 1 ô: xám, đã xoá đường kẻ, phóng to mịn sao cho chữ cao ~40px */
+function ocrCellImg(G, c){
+  const x0=c.x0+1, y0=c.y0+1, x1=c.x1-1, y1=c.y1-1, S = Math.max(2, Math.min(6, 64/(y1-y0)));
+  const pad = 12, iw = Math.round((x1-x0)*S), ih = Math.round((y1-y0)*S), w = iw+pad*2, h = ih+pad*2, out = new Uint8ClampedArray(w*h*4).fill(255);
+  const px = (x,y) => G.gray[Math.min(y1-1,Math.max(y0,y))*G.W + Math.min(x1-1,Math.max(x0,x))];
+  for (let y=0;y<ih;y++) for (let x=0;x<iw;x++){
+    const fx = x0 + x/S - .5, fy = y0 + y/S - .5, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx-ix, ay = fy-iy;
+    const v = px(ix,iy)*(1-ax)*(1-ay) + px(ix+1,iy)*ax*(1-ay) + px(ix,iy+1)*(1-ax)*ay + px(ix+1,iy+1)*ax*ay;
+    const o=((y+pad)*w+x+pad)*4; out[o]=out[o+1]=out[o+2]=v;
+  }
+  return {data:out, width:w, height:h};
+}
+function ocrNum(t){ const s = String(t||'').replace(/\s/g,'').replace(/^[.,]+|[.,]+$/g,''); return s ? numVN(s) : NaN; }
+/**
+ * img = {data(RGBA), width, height}; ocr(cellImg, 'text'|'num') → Promise<string>; prog(0..1)
+ * trả về {ok:false} nếu không thấy bảng, hoặc {ok:true, title, rows:[{name, unit, qty, bad}], grand, sum, match}
+ */
+async function readOrderImage(img, ocr, prog){
+  prog = prog || (()=>{});
+  const G = ocrGrid(img.data, img.width, img.height);
+  const band = (a, n) => { const out=[];
+    for (let i=0;i<=a.length;i++){ const s = i===0 ? 0 : a[i-1][1]+1, e = i<a.length ? a[i][0] : n; if (e-s >= 8) out.push([s,e]); } return out; };
+  const cols = band(G.xs, G.W), rows = band(G.ys, G.H);
+  if (G.xs.length < 3 || G.ys.length < 3 || cols.length < 3 || rows.length < 3) return {ok:false};
+  const cell = (r, c) => ({x0:cols[c][0], x1:cols[c][1], y0:rows[r][0], y1:rows[r][1]});
+  const has = (r, c) => ocrInk(G, cell(r,c)) >= 15;
+  const memo = {};      // mỗi ô chỉ đọc 1 lần
+  const clean = t => String(t||'').replace(/\s+/g,' ').replace(/Ð/g,'Đ').replace(/ð/g,'đ').trim();
+  const read = (r, c, mode) => { const k = r+','+c+mode;
+    if (!(k in memo)) memo[k] = has(r,c) ? ocr(ocrCellImg(G, cell(r,c)), mode).then(clean) : Promise.resolve('');
+    return memo[k]; };
+  // tiêu đề cột
+  let hdr = -1, nameC = -1, unitC = -1, totC = -1;
+  for (let r=0; r<Math.min(rows.length, 6) && hdr<0; r++){
+    for (let c=0;c<cols.length;c++){
+      if (!has(r,c)) continue;
+      const t = norm(await read(r, c, 'text'));
+      if (/(mat hang|ten hang|^ten\b)/.test(t)){ hdr = r; nameC = c; }
+    }
+    if (hdr === r) for (let c=0;c<cols.length;c++){ const t = norm(await read(r, c, 'text'));
+      if (/^(dvt|don vi|đvt)/.test(t) || /^d.?v.?t$/.test(t)) unitC = c; if (/^tong/.test(t)) totC = c; }
+  }
+  const data0 = hdr + 1;
+  if (nameC < 0){ nameC = cols.findIndex((x,c) => rows.slice(data0).filter((y,r) => has(r+data0, c)).length >= 2); }
+  if (totC < 0){ for (let c=cols.length-1;c>nameC;c--) if (rows.slice(data0).filter((y,r) => has(r+data0, c)).length >= Math.max(1, (rows.length-data0)/2)){ totC = c; break; } }
+  if (nameC < 0 || totC < 0) return {ok:false};
+  if (unitC < 0 && nameC+1 < totC) unitC = nameC+1;
+  // tiêu đề đơn: vùng phía trên bảng + các dòng trước dòng tiêu đề cột
+  const tb = hdr > 0 ? rows.slice(0, hdr) : [];
+  let title = '';
+  for (const b of tb){ const c = {x0:0, x1:G.W, y0:b[0], y1:b[1]};
+    if (ocrInk(G, c) >= 15){ const t = clean(await ocr(ocrCellImg(G, c), 'text')); if (t && !/^(mat hang|ten)/.test(norm(t))) title = (title ? title+' ' : '') + t; } }
+  // các dòng hàng
+  const out = []; let grand = NaN;
+  const last = rows.length;
+  for (let r=data0; r<last; r++){
+    prog((r-data0)/(last-data0)*0.8);
+    const name = await read(r, nameC, 'text');
+    const nn = norm(name);
+    const tot = ocrNum(await read(r, totC, 'num'));
+    if (/^tong/.test(nn) || (!name && tot > 0 && r >= last-2)){ grand = tot; break; }
+    if (!name || !(tot > 0)) { if (name && has(r, totC)) out.push({name, unit:'', qty:tot, bad:true, r}); continue; }
+    out.push({name, unit: unitC >= 0 ? (await read(r, unitC, 'text')).replace(/[^\p{L}]/gu,'').toLowerCase() : '', qty:tot, bad:false, r});
+  }
+  const sum = Math.round(out.reduce((s,x) => s + (x.qty > 0 ? x.qty : 0), 0)*1000)/1000;
+  const match = grand > 0 && Math.abs(sum - grand) < 1e-6 && !out.some(x => !(x.qty > 0));
+  if (!match){
+    // đọc thêm các ô từng tàu để tìm dòng sai
+    const inner = []; for (let c=0;c<cols.length;c++) if (c!==nameC && c!==unitC && c!==totC && c>nameC && c<totC) inner.push(c);
+    for (let i=0;i<out.length;i++){
+      prog(0.8 + 0.2*i/out.length);
+      const x = out[i]; if (!inner.length){ x.bad = true; continue; }
+      let s = 0; for (const c of inner){ const v = ocrNum(await read(x.r, c, 'num')); if (v > 0) s += v; }
+      if (!(x.qty > 0) || Math.abs(Math.round(s*1000)/1000 - x.qty) > 1e-6) x.bad = true;
+    }
+  }
+  prog(1);
+  return {ok:true, title, rows:out.map(x => ({name:x.name, unit:x.unit, qty:x.qty, bad:x.bad})), grand, sum, match};
+}
+/** Trên điện thoại: tải thư viện đọc chữ (1 lần), đọc file ảnh */
+let OCR_WORKER = null;
+function loadOcrLib(){
+  if (window.Tesseract) return Promise.resolve();
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = OCR_CFG.LIB; s.onload = res; s.onerror = () => rej(new Error('Không tải được bộ đọc chữ (cần mạng)')); document.head.appendChild(s); });
+}
+async function ocrFromFile(file, prog){
+  await loadOcrLib();
+  if (!OCR_WORKER) OCR_WORKER = await Tesseract.createWorker('vie');
+  const bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('Không mở được ảnh')); im.src = URL.createObjectURL(file); });
+  const k = Math.min(1, OCR_CFG.MAX_W / bmp.naturalWidth), W = Math.round(bmp.naturalWidth*k), H = Math.round(bmp.naturalHeight*k);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0, W, H);
+  const img = cx.getImageData(0, 0, W, H);
+  const tmp = document.createElement('canvas'), tx = tmp.getContext('2d');
+  let mode = '';
+  const ocr = async (c, m) => {
+    if (m !== mode){ mode = m; await OCR_WORKER.setParameters({tessedit_pageseg_mode:'7', tessedit_char_whitelist: m==='num' ? '0123456789.,' : ''}); }
+    tmp.width = c.width; tmp.height = c.height; tx.putImageData(new ImageData(c.data, c.width, c.height), 0, 0);
+    return (await OCR_WORKER.recognize(tmp)).data.text;
+  };
+  return readOrderImage({data:img.data, width:W, height:H}, ocr, prog);
+}
+/** chuyển kết quả đọc ảnh thành bảng (dán vào ô đơn) + đánh dấu dòng cần kiểm tra */
+function ocrToOrder(res){
+  const known = name => { const n = norm(name), it = DT_ITEMS.find(x => x.n === n); if (it) return it.name;
+    const near = nearItems(name, 1, 0.85, DT_ITEMS); return near.length ? near[0].name : name; };
+  const rows = res.rows.map(x => Object.assign({}, x, {name: known(x.name)}));
+  const text = (res.title ? res.title+'\n' : '') + 'TÊN HÀNG\tĐVT\tTỔNG\n' + rows.map(x => x.name+'\t'+x.unit+'\t'+(x.qty > 0 ? toVN(String(x.qty)) : '0')).join('\n');
+  const bad = {}; rows.forEach(x => { if (x.bad) bad[norm(x.name)] = 1; });
+  return {text, check:{match:res.match, grand:res.grand, sum:res.sum, n:rows.length, bad}};
 }
 
 /* ---------- Giao đơn: cân hàng ---------- */

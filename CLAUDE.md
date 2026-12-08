@@ -87,7 +87,7 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
   - **Giao đơn** (thay tờ đơn giấy khi đi cân): Tạo đơn → chọn đơn vị, ngày giao, tên đơn, **dán bảng Excel** (`parseOrderText`: lấy cột tên + cột TỔNG, bỏ cột tên tàu/dòng TỔNG CỘNG; số kiểu vi `1.137`=1137, `86,6`) hoặc gõ mỗi dòng "tên + số". Tự lấy tiêu đề làm tên đơn, tự đoán đơn vị. Tên chưa từng có ở dự trữ có nhãn MỚI, bấm để chọn tên có sẵn / bỏ dòng. → Màn cân: mỗi món nút **ĐỦ ✓** hoặc bấm vào gõ số thực (bàn phím + **NGÀY SX**: Hôm nay / Hôm qua / ngày đã dùng / Ngày khác), màu xanh đủ / cam thiếu / xanh dương dư. → XONG ĐƠN (món chưa cân hỏi "Không giao" = 0) → lưu sheet Giao đơn, trừ dự trữ → màn Kết quả: bảng đặt/thực/chênh + tin nhắn soạn sẵn, nút **Chép** và **Gửi Zalo kế toán** (`navigator.share`, máy không hỗ trợ thì chép). Đơn đã lưu: sửa / xoá.
   - **Tồn dự trữ:** theo đơn vị, nhóm theo nhóm hàng của danh mục (không có → KHÁC), dòng nhỏ "đã lấy từ hàng cũ chưa đếm"; bấm xem lịch sử (không cần mạng).
   - Server: `khoApi_saveDuTru` / `khoApi_deleteDuTru`, `kho_dtRead_` trả `dutru` trong bootstrap. Mã `DN…`/`GD…` (regex `KHO_DT_KEY_RE`), gửi trùng bỏ qua, xoá không thấy = xong.
-- **Chưa làm (để sau):** đọc đơn từ ảnh chụp Excel (OCR Google Drive miễn phí) – Hoàng đồng ý ưu tiên dán Excel trước.
+  - **Đọc đơn từ ảnh (web v6, 08/12/2026):** nút "📷 ĐỌC ĐƠN TỪ ẢNH" ở màn Tạo đơn. Miễn phí, chạy trên điện thoại: tesseract.js 5 (CDN jsdelivr, bộ chữ `vie` ~1,7 MB, lần đầu cần mạng), ảnh không gửi đi đâu. Cách đọc (`readOrderImage`, khối "ĐỌC ĐƠN TỪ ẢNH" trong index.html): tìm đường kẻ ô (`ocrGrid`, xoá đường kẻ) → đọc **riêng từng ô** (phóng to mịn, PSM 7; ô số chỉ cho 0-9.,) → cột tên/ĐVT/Tổng theo dòng tiêu đề (không có thì cột đầu / cột số cuối) → tiêu đề đơn = các dòng phía trên dòng "Mặt hàng". **Đối chiếu tổng các món với dòng TỔNG CỘNG**; lệch thì đọc thêm ô từng tàu để đánh dấu dòng "⚠ XEM LẠI SỐ" (bấm để sửa số – `NO.qfix`, xem ảnh so). Kết quả ghi vào ô dán dạng bảng TSV rồi dùng `parseOrderText` như dán Excel; tên sai dấu tự khớp tên có sẵn (`ocrToOrder`, norm coi Ð/ð = d). Chỉ đọc tốt ảnh chụp màn hình bảng có đường kẻ; ảnh camera nghiêng/không kẻ ô → báo "Chưa đọc được". Ảnh: `design/DocAnh_*.png`.
 
 ## 8. Quy trình phát hành
 ### Web (GitHub Pages)
@@ -108,8 +108,9 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 
 ### Test
 - `cd tests && npm i && node sim.js` – giả lập app trong jsdom với server giả (mất mạng, gửi lại, bàn phím, chống trùng, thêm món mới).
+- `node ocr_test.js` – chạy khối đọc ảnh trên ảnh thật trong `tests/ocr_images/` (**gitignore – dữ liệu khách, không đưa lên repo**; đổi máy thì chép ảnh vào lại). Đạt khi tổng khớp TỔNG CỘNG. 12/2026: 3/3 ảnh đạt.
 - `node server_sim.js` – chạy thật `apps-script/KhoApp.gs` trên Google Sheet giả (chèn món vào cuối nhóm, không trùng, lưu phiếu kèm món mới, nhập dự trữ / giao đơn).
-- 12/2026: sim.js 70 kiểm tra, server_sim.js 33 kiểm tra – tất cả đạt.
+- 12/2026: sim.js 79 kiểm tra, server_sim.js 33 kiểm tra – tất cả đạt.
 - Xem giao diện không cần mạng: chép `index.html` ra thư mục nháp, chèn script giả `fetch` (trả dữ liệu mẫu) và đổi `API_URL` sang địa chỉ không tồn tại, chụp bằng Edge headless cửa sổ **560px** (390px bị cắt mép phải – lỗi của headless, không phải lỗi app). **Cẩn thận: nếu script giả lỗi, trang sẽ gọi server thật.**
 - **Thứ tự phát hành khi đổi cả server lẫn web: `clasp push` + `clasp deploy` TRƯỚC, rồi mới `git push` web** (web mới + server cũ → phiếu lỗi).
 - `clasp push` báo "User has not enabled the Apps Script API" → Hoàng bật lại ở https://script.google.com/home/usersettings (đã gặp 01/12/2026 dù trước đó clone được).

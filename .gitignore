@@ -10,3 +10,7 @@ apps-script/TaoIDNhapXuat.gs
 apps-script/CapnhatTonkho.gs
 apps-script/InNhanDan.gs
 apps-script/PrintDialog.html
+
+# Ảnh đơn thật để test đọc ảnh (dữ liệu khách – không đưa lên repo công khai)
+tests/ocr_images/
+*.traineddata

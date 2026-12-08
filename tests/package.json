@@ -1,1 +1,1 @@
-{ "name": "kho-tests", "private": true, "scripts": { "test": "node sim.js" }, "dependencies": { "jsdom": "^24.0.0" } }
+{"name":"kho-tests","private":true,"scripts":{"test":"node sim.js"},"dependencies":{"jimp":"^0.22.12","jsdom":"^24.0.0","tesseract.js":"^5.1.1"}}

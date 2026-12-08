@@ -199,6 +199,31 @@ function fakeFetch(url, opt){
   ok(DT_CALLS[DT_CALLS.length-1].replace === true && fixture.dutru.giao.length === 4 && dtStock('BLP','Chả lụa') === 0 && dtOld('BLP','Chả lụa') === 0, 'Lưu lại đơn đã sửa: thay dòng cũ (không nhân đôi), giao 150 → dự trữ 0, không lấy hàng cũ');
   w.showOrderResult(ord.id); d.getElementById('resDel').click(); await yes(); await sleep(200);
   ok(fixture.dutru.giao.length === 0 && dtStock('BLP','Chả lụa') === 150, 'Xoá đơn: sheet hết dòng, dự trữ cộng trả lại 150');
+  // ---------- ĐỌC ĐƠN TỪ ẢNH (giả lập kết quả đọc; đọc ảnh thật kiểm ở ocr_test.js) ----------
+  w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {};
+  w.ocrFromFile = async () => ({ok:true, title:'ĐƠN BLP 8/12 - GIAO CAM RANH', grand:206, sum:156, match:false,
+    rows:[{name:'Cha lụa', unit:'kg', qty:20, bad:false}, {name:'Chân giò đông lạnh', unit:'kg', qty:136, bad:true}]});
+  w.showOrders(); w.openNewOrder();
+  ok(!!d.getElementById('noPhoto') && d.getElementById('noFile').accept === 'image/*', 'Tạo đơn: có nút “ĐỌC ĐƠN TỪ ẢNH” (chụp hoặc chọn ảnh)');
+  await w.readOrderPhoto(new w.Blob(['x'])); await sleep(20);
+  ok(d.getElementById('noTitle').value === 'ĐƠN BLP 8/12 - GIAO CAM RANH' && d.querySelector('#noUnit .chip.on') && d.querySelector('#noUnit .chip.on').dataset.u === 'BLP', 'Đọc ảnh: tự điền tên đơn + đơn vị BLP');
+  ok(/Chả lụa/.test(d.getElementById('noPrev').textContent) && !/Cha lụa/.test(d.getElementById('noPrev').textContent), 'Tên đọc sai dấu (Cha lụa) tự khớp tên có sẵn (Chả lụa)');
+  ok(!!d.querySelector('#noOcr .ocrwarn') && /156/.test(d.getElementById('noOcr').textContent) && /206/.test(d.getElementById('noOcr').textContent), 'Tổng không khớp TỔNG CỘNG → cảnh báo cam');
+  const badRow = [...d.querySelectorAll('#noPrev .pv')].find(x => /Chân giò/.test(x.textContent));
+  ok(badRow && badRow.classList.contains('bad') && /XEM LẠI SỐ/.test(badRow.textContent), 'Dòng nghi đọc sai có dấu “⚠ XEM LẠI SỐ”');
+  badRow.click(); d.getElementById('fxQ').value = '186'; d.getElementById('fxQok').click(); await sleep(10);
+  ok(!!d.querySelector('#noOcr .ocrok') && /206/.test(d.getElementById('noOcr').textContent) && !d.querySelector('#noPrev .pv.bad'), 'Bấm dòng → sửa số 186 → hết cảnh báo, báo khớp tổng cộng');
+  d.getElementById('saveBtn').click(); await sleep(20);
+  const ocrOrd = JSON.parse(w.localStorage.getItem('khoapp_orders'))[0];
+  ok(S().screen === 'weigh' && ocrOrd.lines.length === 2 && ocrOrd.lines.find(l => l.name === 'Chân giò đông lạnh').ord === 186, 'Tạo đơn từ ảnh: dùng số đã sửa (186)');
+  w.setOrders([]);
+  w.ocrFromFile = async () => ({ok:false});
+  w.openNewOrder(); await w.readOrderPhoto(new w.Blob(['x'])); await sleep(10);
+  ok(/Chưa đọc được ảnh này/.test(d.body.textContent), 'Ảnh không có bảng → báo rõ, gợi ý dán từ Excel'); w.closeModal();
+  w.ocrFromFile = async () => { throw new Error('Không tải được bộ đọc chữ (cần mạng)'); };
+  await w.readOrderPhoto(new w.Blob(['x'])); await sleep(10);
+  ok(/cần mạng/.test(d.body.textContent), 'Mất mạng lần đầu → báo cần mạng'); w.closeModal(); w.showHome();
+
   // ---------- XUẤT DỰ TRỮ (lấy lẻ, không tạo đơn) ----------
   const giaoTruoc = fixture.dutru.giao.length, sheetTruoc2 = SHEET.length, tonChung2 = w.stockOf('Chả lụa', 'KHO ĐÔNG');
   w.showHome(); [...d.querySelectorAll('.dtile')].find(b => /Xuất dự trữ/.test(b.textContent)).click();
