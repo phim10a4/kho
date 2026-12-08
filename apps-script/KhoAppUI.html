@@ -706,11 +706,11 @@ function showHome(){
       '<button class="tile t3" onclick="showStock()"><div class="i">'+icon('box')+'</div><div><b>Tồn kho</b><span>Còn bao nhiêu hàng</span></div></button>'+
       '<button class="tile t4" onclick="showList()"><div class="i">'+icon('list')+'</div><div><b>Phiếu đã ghi</b><span>Xem, sửa, xoá</span></div></button>'+
     '</div>'+
-    '<div class="sech">HÀNG DỰ TRỮ (BLP, Lữ đoàn…) · tách riêng kho chung</div><div class="dtiles">'+
+    (!canDt() ? '' : '<div class="sech">HÀNG DỰ TRỮ (BLP, Lữ đoàn…) · tách riêng kho chung</div><div class="dtiles">'+
       '<button class="dtile" onclick="openForm(\'DTN\')"><div class="i">'+icon('in',26)+'</div>Nhập<br>dự trữ</button>'+
       '<button class="dtile" onclick="showOrders()"><div class="i">'+icon('scale',26)+'</div>Giao đơn'+(getOrders().length?'<small>'+getOrders().length+' đang cân</small>':'')+'</button>'+
       '<button class="dtile" onclick="showDtStock()"><div class="i">'+icon('box',26)+'</div>Tồn<br>dự trữ</button>'+
-    '</div>'+
+    '</div>')+
     '<p class="muted foot">Đang dùng: <b>'+esc(S.user)+'</b> · <a href="#" onclick="showUserPicker();return false">đổi người</a> · <a href="#" onclick="showSyncInfo();return false">tình trạng gửi</a></p>';
   window.scrollTo(0,0);
 }
@@ -723,6 +723,7 @@ function saveDraft(){
   lsSet(draftKey(f.type), JSON.stringify({date:f.date, kho:f.kho, note:f.note, lines:f.lines}));
 }
 function openForm(type, phieu){
+  if (type==='DTN' && !canDt()) return showHome();
   const lastKho = lsGet('kho_'+type);
   const f = { type, key:'', newKey:'', date:todayStr(0), kho:(formKhos(type).indexOf(lastKho)>=0 ? lastKho : ''), note:'', lines:[], dirty:false };
   if (phieu){
@@ -1252,6 +1253,8 @@ async function showHistory(name){
  * tính theo thứ tự thời gian, KHÔNG BAO GIỜ ÂM (giao quá thì về 0, phần vượt = "hàng cũ chưa đếm").
  * Đơn đang cân chỉ nằm trên máy (khoapp_orders); bấm XONG ĐƠN mới gửi lên sheet "Giao đơn". */
 let DT_ITEMS = [], DT_BY_NAME = {}, DT_STOCK = {}, DT_UNIT = {};
+/** Chỉ người có tên ở CAI_DAT cột F mới thấy hàng dự trữ (người khác không thấy, tránh bấm nhầm). */
+function canDt(){ return !!(S.settings && (S.settings.dtUsers||[]).indexOf(S.user) >= 0); }
 function buildDt(){
   const b = (S.base && S.base.dutru) || {};
   const d = { units:(b.units||[]).slice(), nhap:(b.nhap||[]).map(r=>r.slice()), giao:(b.giao||[]).map(r=>r.slice()), pend:{} };
@@ -1269,7 +1272,7 @@ function buildDt(){
   S.dt = d;
   dtCompute(); buildDtIndex();
 }
-function dtKeyTime(k){ return String(k||'').slice(2); }        // yyMMdd-HHmmss… so sánh được
+function dtKeyTime(k){ return String(k||'').slice(2, 15); }   // yyMMdd-HHmmss (bỏ ký tự ngẫu nhiên; cùng giây thì nhập tính trước)
 function dtCompute(){
   const ev = [];
   DT_UNIT = {};
@@ -1430,6 +1433,7 @@ function orderCounts(lines){
   return c;
 }
 function showOrders(){
+  if (!canDt()) return showHome();
   S.screen='orders'; S.form=null; closePicker(); $('savebar').classList.add('hidden');
   setHeader('Giao đơn', true, true);
   const local = getOrders(), done = doneOrders().slice(0, 40);
@@ -1666,6 +1670,7 @@ async function deleteDoneOrder(o){
 /* ---------- Tồn dự trữ ---------- */
 let DT_ST_UNIT = '', DT_ST_Q = '';
 function showDtStock(){
+  if (!canDt()) return showHome();
   S.screen='dtstock'; S.form=null; closePicker(); $('savebar').classList.add('hidden');
   setHeader('Tồn dự trữ', true, true);
   if (S.dt.units.indexOf(DT_ST_UNIT) < 0) DT_ST_UNIT = S.dt.units[0] || '';

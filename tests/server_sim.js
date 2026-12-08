@@ -164,6 +164,11 @@ err = ''; try { G.khoApi_saveDuTru('', { kind: 'GIAO', id: 'DN261208-090100ZZ11'
 ok(/^KHO\|/.test(err), 'Mã sai loại (DN cho giao đơn) → từ chối');
 rs = G.khoApi_deleteDuTru('', 'GIAO', 'GD261208-100000CD34', 'Hoàng');
 ok(rs.ok && gdRows() === 0 && G.khoApi_deleteDuTru('', 'GIAO', 'GD261208-100000CD34', 'Hoàng').already, 'Xoá đơn: hết dòng; xoá lần 2 coi như xong');
+ok(caidat.cells[0][5].v === 'XEM HÀNG DỰ TRỮ (tên người)' && caidat.cells[1][5].v === 'Hoàng' && JSON.stringify(boot.settings.dtUsers) === '["Hoàng"]', 'CAI_DAT tự thêm cột F: chỉ Hoàng được thấy hàng dự trữ');
+err = ''; try { G.khoApi_saveDuTru('', { kind: 'NHAP', id: 'DN261208-090200ZZ22', date: '2026-12-08', unit: 'BLP', user: 'Lan', lines: [{ name: 'A', qty: '1' }] }); } catch (e) { err = e.message; }
+ok(/^KHO|.*không có quyền/.test(err), 'Người không có tên ở cột F gửi lên → server từ chối');
+err = ''; try { G.khoApi_deleteDuTru('', 'NHAP', 'DN261208-090000AB12', 'Lan'); } catch (e) { err = e.message; }
+ok(/không có quyền/.test(err) && sheetBy('Nhập dự trữ').getLastRow() === 3, 'Người khác không xoá được phiếu dự trữ');
 ok(log.cells.some(r => r[3] && r[3].v === 'GIAO ĐƠN') && log.cells.some(r => r[3] && r[3].v === 'NHẬP DỰ TRỮ'), 'LICH_SU_APP ghi thao tác dự trữ');
 
 console.log(fails ? `\n${fails} kiểm tra lỗi` : '\nTất cả kiểm tra server đều đạt'); process.exit(fails ? 1 : 0);

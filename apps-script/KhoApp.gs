@@ -43,6 +43,7 @@ const KHO_CONFIG = {
   DT_SHEET_NHAP: 'Nhập dự trữ',  // A mã phiếu, B ngày, C đơn vị, D tên hàng, E SL, F ĐVT, G ghi chú, H người
   DT_SHEET_GIAO: 'Giao đơn',     // A mã đơn, B ngày giao, C đơn vị, D tên đơn, E tên hàng, F ĐVT, G SL đặt, H SL thực, I chênh, J NSX, K người, L ghi chú
   DT_DEFAULT_UNITS: ['BLP', 'LĐ 146', 'LĐ 955'],   // danh sách đơn vị (sửa ở CAI_DAT cột E)
+  DT_DEFAULT_VIEWERS: ['Hoàng'],                    // ai được thấy / dùng hàng dự trữ (sửa ở CAI_DAT cột F)
 
   RECENT_LIMIT: 80,              // số phiếu gần đây trả về
   CACHE_SETTINGS_SEC: 120,       // cài đặt (CAI_DAT) được nhớ tạm 2 phút
@@ -98,7 +99,7 @@ function khoApi_getSettings() {
 /** Toàn bộ dữ liệu cho app: cài đặt, danh mục, tồn, phiếu gần đây. */
 function khoApi_bootstrap(pin) {
   const s = kho_readSettings_();
-  const settings = { users: s.users, reasons: s.reasons, needPin: !!s.pin, title: KHO_CONFIG.APP_TITLE };
+  const settings = { users: s.users, reasons: s.reasons, needPin: !!s.pin, title: KHO_CONFIG.APP_TITLE, dtUsers: s.dtUsers || [] };
   if (s.pin && String(pin || '') !== s.pin) return { pinRequired: true, settings: settings };
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const items = kho_readItems_(ss);
@@ -292,6 +293,12 @@ function kho_dtRead_(ss, units) {
   return out;
 }
 
+/** Chỉ người có tên ở CAI_DAT cột F mới được ghi / xoá hàng dự trữ. */
+function kho_dtCheckUser_(user) {
+  const list = kho_readSettings_().dtUsers || [];
+  if (list.indexOf(String(user || '').trim()) < 0) kho_fail_('"' + (user || '?') + '" không có quyền dùng hàng dự trữ (CAI_DAT cột F)');
+}
+
 /** Tìm các dòng của 1 mã phiếu / mã đơn ở cột A. */
 function kho_dtFindRows_(sh, key) {
   const rows = [];
@@ -320,6 +327,7 @@ function khoApi_saveDuTru(pin, p) {
   if (kind !== 'NHAP' && kind !== 'GIAO') kho_fail_('Loại phiếu dự trữ không hợp lệ');
   if (!KHO_DT_KEY_RE.test(p.id || '') || p.id.slice(0, 2) !== (kind === 'NHAP' ? 'DN' : 'GD')) kho_fail_('Mã phiếu không hợp lệ');
   if (!p.user) kho_fail_('Chưa chọn người nhập');
+  kho_dtCheckUser_(p.user);
   const unit = kho_cleanName_(p.unit);
   if (!unit) kho_fail_('Chưa chọn đơn vị');
   const dateObj = kho_dtDate_(p.date);
@@ -385,6 +393,7 @@ function khoApi_saveDuTru(pin, p) {
 function khoApi_deleteDuTru(pin, kind, key, user) {
   kho_checkPin_(pin);
   if (kind !== 'NHAP' && kind !== 'GIAO') kho_fail_('Loại phiếu dự trữ không hợp lệ');
+  kho_dtCheckUser_(user);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -801,7 +810,7 @@ function kho_checkPin_(pin) {
 function kho_readSettings_() {
   const C = KHO_CONFIG;
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('kho_settings_v2');
+  const hit = cache.get('kho_settings_v3');
   if (hit) { try { return JSON.parse(hit); } catch (e) {} }
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -825,17 +834,22 @@ function kho_readSettings_() {
     sh.getRange(1, 5).setValue('ĐƠN VỊ DỰ TRỮ').setFontWeight('bold').setBackground('#6a3fb5').setFontColor('#ffffff');
     sh.getRange(2, 5, C.DT_DEFAULT_UNITS.length, 1).setValues(C.DT_DEFAULT_UNITS.map(u => [u]));
   }
+  // Cột F: ai được thấy / dùng hàng dự trữ – chưa có thì tạo sẵn
+  if (!String(sh.getRange(1, 6).getValue() || '').trim()) {
+    sh.getRange(1, 6).setValue('XEM HÀNG DỰ TRỮ (tên người)').setFontWeight('bold').setBackground('#6a3fb5').setFontColor('#ffffff');
+    sh.getRange(2, 6, C.DT_DEFAULT_VIEWERS.length, 1).setValues(C.DT_DEFAULT_VIEWERS.map(u => [u]));
+  }
   const last = Math.max(sh.getLastRow(), 2);
-  const v = sh.getRange(2, 1, last - 1, 5).getDisplayValues();
+  const v = sh.getRange(2, 1, last - 1, 6).getDisplayValues();
   const col = i => v.map(r => String(r[i]).trim()).filter(x => x);
-  const s = { users: col(0), khos: col(1), reasons: col(2), pin: String(v[0][3] || '').trim(), dtUnits: col(4) };
-  try { cache.put('kho_settings_v2', JSON.stringify(s), C.CACHE_SETTINGS_SEC); } catch (e) {}
+  const s = { users: col(0), khos: col(1), reasons: col(2), pin: String(v[0][3] || '').trim(), dtUnits: col(4), dtUsers: col(5) };
+  try { cache.put('kho_settings_v3', JSON.stringify(s), C.CACHE_SETTINGS_SEC); } catch (e) {}
   return s;
 }
 
 /** Chạy tay hàm này nếu vừa sửa CAI_DAT / danh mục và muốn app thấy ngay. */
 function khoXoaBoNhoTam() {
-  CacheService.getScriptCache().removeAll(['kho_settings_v2', 'kho_items_v1']);
+  CacheService.getScriptCache().removeAll(['kho_settings_v3', 'kho_items_v1']);
 }
 
 function kho_log_(action, typeLabel, key, user, detail) {

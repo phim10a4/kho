@@ -8,7 +8,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let NET = true; const SHEET = []; let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? '✔ ' : '✘ ') + msg); if (!cond) fails++; };
 
-const fixture = { settings:{users:['Hoàng'],reasons:['Giao khách'],needPin:false,title:'KHO PHÚC XUÂN'},
+const fixture = { settings:{users:['Hoàng','Lan'],reasons:['Giao khách'],needPin:false,title:'KHO PHÚC XUÂN',dtUsers:['Hoàng']},
   items:[['Cá thu','kg','CÁ'],['Chả lụa','kg','CHẾ BIẾN SẴN'],['Xúc xích gà','kg','CHẾ BIẾN SẴN']],
   stock:{'Chả lụa':{'KHO ĐÔNG':38}}, recent:[], khos:['KHO KHÔ','KHO ĐÔNG','KHO 19'] };
 const server = {
@@ -199,5 +199,12 @@ function fakeFetch(url, opt){
   ok(DT_CALLS[DT_CALLS.length-1].replace === true && fixture.dutru.giao.length === 4 && dtStock('BLP','Chả lụa') === 0 && dtOld('BLP','Chả lụa') === 0, 'Lưu lại đơn đã sửa: thay dòng cũ (không nhân đôi), giao 150 → dự trữ 0, không lấy hàng cũ');
   w.showOrderResult(ord.id); d.getElementById('resDel').click(); await yes(); await sleep(200);
   ok(fixture.dutru.giao.length === 0 && dtStock('BLP','Chả lụa') === 150, 'Xoá đơn: sheet hết dòng, dự trữ cộng trả lại 150');
+  // Người không có tên ở CAI_DAT cột F: không thấy hàng dự trữ
+  w.eval('S').user = 'Lan'; w.showHome();
+  ok(d.querySelectorAll('.dtile').length === 0 && !/HÀNG DỰ TRỮ/.test(d.getElementById('main').textContent) && d.querySelectorAll('.tile').length === 4, 'Người khác (Lan): trang chủ KHÔNG có khu hàng dự trữ, 4 ô cũ vẫn đủ');
+  w.openForm('DTN'); w.showOrders(); w.showDtStock();
+  ok(S().screen === 'home', 'Lan cũng không mở được màn dự trữ bằng cách khác');
+  w.eval('S').user = 'Hoàng'; w.showHome();
+  ok(d.querySelectorAll('.dtile').length === 3, 'Đổi lại Hoàng: thấy lại 3 ô tím');
   console.log(fails ? `\n${fails} kiểm tra lỗi` : '\nTất cả kiểm tra đều đạt'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
