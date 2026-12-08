@@ -240,9 +240,11 @@
   body.is-dt header{background:var(--dt-grad);box-shadow:0 2px 10px rgba(75,42,134,.3)}
   body.is-dt .chip.on{background:var(--dt)!important;border-color:var(--dt)!important}
   body.is-dt .grp{color:var(--dt)!important}
+  body.is-dt .picker .top{background:var(--dt-grad)} body.is-dt .picker .top .done{color:var(--dt-d)} body.is-dt .picker .sbox .txt:focus{border-color:var(--dt)}
+  body.is-dt .it .q{background:#efe8fa;color:var(--dt-d)}
   .sech{margin:22px 6px 8px;font-size:13px;font-weight:800;color:var(--dt-d);letter-spacing:.6px}
-  .dtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 4px}
-  .dtile{border:0;border-radius:18px;padding:14px 6px;min-height:116px;color:#fff;background:var(--dt-grad);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  .dtiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:0 4px}
+  .dtile{border:0;border-radius:18px;padding:14px 6px;min-height:104px;color:#fff;background:var(--dt-grad);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
     font-family:inherit;font-weight:700;font-size:16px;line-height:1.2;text-align:center;box-shadow:0 6px 16px rgba(75,42,134,.25)}
   .dtile .i{width:46px;height:46px;border-radius:13px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center}
   .dtile small{display:block;font-size:12px;font-weight:600;background:#ffd54f;color:#4b2a86;border-radius:8px;padding:1px 6px;margin-top:2px}
@@ -512,7 +514,9 @@ function addLocalItem(name, unit, group){
   ITEMS.push(it); ITEM_BY_NAME[name] = it;
   return it;
 }
-function isNewItem(name){ const it = (S.form && S.form.type==='DTN') ? DT_BY_NAME[name] : ITEM_BY_NAME[name]; return !!(it && it.isNew); }
+const DTX_TITLE = 'XUẤT LẺ';                     // tên đơn ở sheet Giao đơn cho phiếu Xuất dự trữ
+function isDtType(t){ return t==='DTN' || t==='DTX'; }
+function isNewItem(name){ const it = (S.form && isDtType(S.form.type)) ? DT_BY_NAME[name] : ITEM_BY_NAME[name]; return !!(it && it.isNew); }
 function unitOf(name){ const it=ITEM_BY_NAME[name] || DT_BY_NAME[name]; return it ? it.unit : ''; }
 
 /** Dữ liệu hiển thị = dữ liệu server + các thao tác còn đang chờ gửi */
@@ -615,8 +619,8 @@ function showSyncInfo(){
   const n = pendingCount(), e = errCount();
   const rows = S.outbox.map(o => {
     const p = o.payload || {};
-    const what = o.op==='dtsave' ? (p.kind==='NHAP'?'Nhập dự trữ ':'Giao đơn ')+fmtDate(p.date)+' · '+esc(p.unit)+' · '+(p.lines||[]).length+' món'
-      : o.op==='dtdel' ? 'Xoá '+(o.kind==='NHAP'?'phiếu nhập dự trữ':'đơn đã cân')
+    const what = o.op==='dtsave' ? (p.kind==='NHAP'?'Nhập dự trữ ':p.title===DTX_TITLE?'Xuất dự trữ ':'Giao đơn ')+fmtDate(p.date)+' · '+esc(p.unit)+' · '+(p.lines||[]).length+' món'
+      : o.op==='dtdel' ? 'Xoá '+(o.kind==='NHAP'?'phiếu nhập dự trữ':'đơn / phiếu xuất dự trữ')
       : o.op==='delete' ? 'Xoá phiếu' :((p.key?'Sửa ':'')+'Phiếu '+(p.type==='NHAP'?'nhập':'xuất')+' '+fmtDate(p.date)+' · '+esc(p.kho)+' · '+(p.lines||[]).length+' món');
     return '<tr><td>'+what+(o.err?'<div style="color:var(--red)">Lỗi: '+esc(o.err)+'</div>':'<div class="muted">chờ gửi</div>')+'</td>'+
       (o.err?'<td class="r"><button class="btn-gray" style="border:0;border-radius:10px;padding:8px" data-drop="'+o.qid+'">Bỏ</button></td>':'<td></td>')+'</tr>';
@@ -719,9 +723,10 @@ function showHome(){
       '<button class="tile t4" onclick="showList()"><div class="i">'+icon('list')+'</div><div><b>Phiếu đã ghi</b><span>Xem, sửa, xoá</span></div></button>'+
     '</div>'+
     (!canDt() ? '' : '<div class="sech">HÀNG DỰ TRỮ (BLP, Lữ đoàn…) · tách riêng kho chung</div><div class="dtiles">'+
-      '<button class="dtile" onclick="openForm(\'DTN\')"><div class="i">'+icon('in',26)+'</div>Nhập<br>dự trữ</button>'+
+      '<button class="dtile" onclick="openForm(\'DTN\')"><div class="i">'+icon('in',26)+'</div>Nhập dự trữ</button>'+
+      '<button class="dtile" onclick="openForm(\'DTX\')"><div class="i">'+icon('out',26)+'</div>Xuất dự trữ</button>'+
       '<button class="dtile" onclick="showOrders()"><div class="i">'+icon('scale',26)+'</div>Giao đơn'+(getOrders().length?'<small>'+getOrders().length+' đang cân</small>':'')+'</button>'+
-      '<button class="dtile" onclick="showDtStock()"><div class="i">'+icon('box',26)+'</div>Tồn<br>dự trữ</button>'+
+      '<button class="dtile" onclick="showDtStock()"><div class="i">'+icon('box',26)+'</div>Tồn dự trữ</button>'+
     '</div>')+
     '<p class="muted foot">Đang dùng: <b>'+esc(S.user)+'</b> · <a href="#" onclick="showUserPicker();return false">đổi người</a> · <a href="#" onclick="showSyncInfo();return false">tình trạng gửi</a></p>';
   window.scrollTo(0,0);
@@ -735,7 +740,7 @@ function saveDraft(){
   lsSet(draftKey(f.type), JSON.stringify({date:f.date, kho:f.kho, note:f.note, lines:f.lines}));
 }
 function openForm(type, phieu){
-  if (type==='DTN' && !canDt()) return showHome();
+  if (isDtType(type) && !canDt()) return showHome();
   const lastKho = lsGet('kho_'+type);
   const f = { type, key:'', newKey:'', date:todayStr(0), kho:(formKhos(type).indexOf(lastKho)>=0 ? lastKho : ''), note:'', lines:[], dirty:false };
   if (phieu){
@@ -755,11 +760,12 @@ function openForm(type, phieu){
   if (f.restored) toast('Đã mở lại phiếu đang điền dở');
 }
 function renderForm(){
-  const f = S.form, isDT = f.type==='DTN', isN = f.type!=='XUAT';
-  setHeader(isDT ? 'Nhập dự trữ' : (f.key ? 'Sửa phiếu ' : 'Phiếu ') + (isN?'nhập kho':'xuất kho'), true, isDT);
-  const reasons = isN ? [] : (S.settings.reasons||[]);
+  const f = S.form, isDT = isDtType(f.type), isX = f.type==='DTX', isN = f.type!=='XUAT' && !isX;
+  setHeader(isDT ? (isX ? 'Xuất dự trữ' : 'Nhập dự trữ') : (f.key ? 'Sửa phiếu ' : 'Phiếu ') + (isN?'nhập kho':'xuất kho'), true, isDT);
+  const reasons = (isN || isX) ? [] : (S.settings.reasons||[]);
   $('main').innerHTML = syncBanner() +
-    (isDT ? '<div class="dt-note">Hàng dự trữ cho đơn vị đặt hàng – <b>không cộng</b> vào tồn kho chung. Ghi vào sheet <b>Nhập dự trữ</b>.</div>' : '')+
+    (isX ? '<div class="dt-note">Lấy lẻ hàng dự trữ (không cần tạo đơn, không cân). Chỉ trừ dự trữ, <b>không trừ</b> kho chung. Ghi vào sheet <b>Giao đơn</b> với tên “'+DTX_TITLE+'”.</div>' :
+     isDT ? '<div class="dt-note">Hàng dự trữ cho đơn vị đặt hàng – <b>không cộng</b> vào tồn kho chung. Ghi vào sheet <b>Nhập dự trữ</b>.</div>' : '')+
     '<div class="card"><div class="row2">'+
       '<div class="f"><span class="lb">Ngày '+(isN?'nhập':'xuất')+'</span><input type="date" class="txt date" id="fDate" value="'+esc(f.date)+'"></div>'+
       '<div class="f"><span class="lb">'+(isDT?'Đơn vị':'Kho')+'</span><select class="txt" id="fKho"><option value="">– Chọn '+(isDT?'đơn vị':'kho')+' –</option>'+
@@ -767,7 +773,7 @@ function renderForm(){
     '</div></div>'+
     '<div class="card"><span class="lb" id="itemsLb"></span><div id="items"></div>'+
       '<button class="add-dash'+(isDT?' p':isN?'':' o')+'" onclick="openPicker()">+ THÊM HÀNG</button></div>'+
-    '<div class="card"><span class="lb">'+(isDT?'Ghi chú (hàng cũ đếm lại, hàng mới về…)':isN?'Nhà cung cấp / ghi chú':'Xuất cho ai / lý do')+' <span class="muted">(không bắt buộc)</span></span>'+
+    '<div class="card"><span class="lb">'+(isX?'Lý do / lấy cho ai':isDT?'Ghi chú (hàng cũ đếm lại, hàng mới về…)':isN?'Nhà cung cấp / ghi chú':'Xuất cho ai / lý do')+' <span class="muted">(không bắt buộc)</span></span>'+
       '<input class="txt" id="fNote" value="'+esc(f.note)+'" autocomplete="off" list="reasonList">'+
       '<datalist id="reasonList">'+reasons.map(r=>'<option value="'+esc(r)+'">').join('')+'</datalist></div>'+
     (f.key ? '<button class="add-btn" style="background:var(--red);margin-bottom:12px" onclick="deleteFromForm()">🗑 XOÁ CẢ PHIẾU NÀY</button>' : '');
@@ -779,13 +785,13 @@ function renderForm(){
   $('saveBtn').style.background = isDT ? 'var(--dt-grad)' : isN ? 'var(--grad)' : 'linear-gradient(135deg,#c2570a,#f59e0b)';
   renderItems();
 }
-function formKhos(type){ return type==='DTN' ? S.dt.units : S.data.khos; }
-function formItems(){ return (S.form && S.form.type==='DTN') ? DT_ITEMS : ITEMS; }
-function formItem(name){ return (S.form && S.form.type==='DTN') ? DT_BY_NAME[name] : ITEM_BY_NAME[name]; }
-function formStock(name){ const f = S.form; return f.type==='DTN' ? dtStockOf(f.kho, name) : stockOf(name, f.kho); }
+function formKhos(type){ return isDtType(type) ? S.dt.units : S.data.khos; }
+function formItems(){ return (S.form && isDtType(S.form.type)) ? DT_ITEMS : ITEMS; }
+function formItem(name){ return (S.form && isDtType(S.form.type)) ? DT_BY_NAME[name] : ITEM_BY_NAME[name]; }
+function formStock(name){ const f = S.form; return isDtType(f.type) ? dtStockOf(f.kho, name) : stockOf(name, f.kho); }
 function tonForForm(name){
   const f = S.form;
-  if (f.type==='DTN') return dtStockOf(f.kho, name);
+  if (isDtType(f.type)) return dtStockOf(f.kho, name);
   let ton = stockOf(name, f.kho);
   if (f.key && f.orig && f.kho===f.origKho && f.orig[name]) ton += (f.type==='XUAT'?1:-1) * f.orig[name];
   return ton;
@@ -802,8 +808,9 @@ function renderItems(){
     else if (nw && f.type==='DTN'){ sub = 'Tên mới (lần đầu nhập dự trữ)'; }
     else if (f.kho){
       const ton = tonForForm(l.name);
-      sub = (f.type==='DTN' ? 'Dự trữ '+f.kho : 'Tồn '+f.kho.replace(/^KHO\s*/,''))+': '+fmtNum(ton);
+      sub = (isDtType(f.type) ? 'Dự trữ '+f.kho : 'Tồn '+f.kho.replace(/^KHO\s*/,''))+': '+fmtNum(ton);
       if (f.type==='XUAT' && q > ton){ sub += ' — xuất nhiều hơn tồn!'; warn = true; }
+      if (f.type==='DTX' && q > ton){ sub += ' — vượt '+fmtNum(Math.round((q-ton)*1000)/1000)+', tính là hàng cũ chưa đếm'; warn = true; }
     }
     if (HAS_OP.test(l.qty)) sub = esc(l.qty)+' · ' + sub;
     return '<div class="it"><div class="nm"><b>'+(i+1)+'. '+esc(l.name)+(nw?' <span class="tag-new">MỚI</span>':'')+'</b><div class="sub'+(warn?' warn':'')+'">'+sub+'</div></div>'+
@@ -836,7 +843,7 @@ function openPicker(){
   const f = S.form;
   $('pickerWrap').innerHTML =
     '<div class="picker" id="picker"><div class="top"><button class="done" onclick="closePicker()">‹ Xong</button>'+
-    '<div class="t">Chọn hàng '+(f.type==='DTN'?'nhập dự trữ':f.type==='NHAP'?'nhập':'xuất')+'<br><span style="font-weight:400;opacity:.85">'+esc(f.kho)+' · <span id="pkCount"></span></span></div></div>'+
+    '<div class="t">Chọn hàng '+(f.type==='DTN'?'nhập dự trữ':f.type==='DTX'?'xuất dự trữ':f.type==='NHAP'?'nhập':'xuất')+'<br><span style="font-weight:400;opacity:.85">'+esc(f.kho)+' · <span id="pkCount"></span></span></div></div>'+
     '<div class="sbox"><input class="txt" id="pkSearch" placeholder="🔍 Gõ tên hàng (không cần dấu)…" autocomplete="off" autocorrect="off" spellcheck="false"></div>'+
     '<div class="list" id="pkList"></div></div>';
   $('pkSearch').oninput = e => { PK_Q = e.target.value; renderPicker(); $('pkList').scrollTop = 0; };
@@ -853,7 +860,7 @@ function searchItems(q){
     if (it.n === nq) score += 1000;
     if (it.n.startsWith(nq)) score += 300;
     if ((' '+it.n).indexOf(' '+words[0]) >= 0) score += 100;
-    if (formStock(it.name) > 0) score += (f.type==='XUAT' ? 200 : 40);
+    if (formStock(it.name) > 0) score += (f.type==='XUAT' || f.type==='DTX' ? 200 : 40);
     if (it.dt) score += 60;                       // tên đã từng dùng ở hàng dự trữ
     score -= it.n.length * 0.5;
     res.push({it, score});
@@ -870,7 +877,7 @@ function renderPicker(){
     return '<div class="prow" data-p="'+esc(it.name)+'"><div class="n">'+esc(it.name)+(it.isNew?' <span class="tag-new">MỚI</span>':'')+' <span class="u">('+esc(it.unit)+')</span></div>'+
       (have[it.name] ? '<span class="have">✓ '+esc(fmtNum(have[it.name]))+'</span>' : (t ? '<span class="t">tồn '+fmtNum(t)+'</span>' : ''))+'</div>';
   };
-  const isN = f.type!=='XUAT', q = PK_Q.trim();
+  const isN = f.type!=='XUAT' && f.type!=='DTX', q = PK_Q.trim();
   let html = '';
   if (q){
     const res = searchItems(PK_Q);
@@ -885,7 +892,10 @@ function renderPicker(){
         html += '<button class="addnew" id="pkAddNew">➕ THÊM MÓN MỚI<br>“'+esc(q)+'”<small>chưa có trong danh '+(f.type==='DTN'?'sách':'mục')+'</small></button>';
     } else if (!res.length){
       // Phiếu XUẤT: không cho thêm – phải nhập kho trước
-      html += '<div class="nostock"><div class="ic">📦</div><b>Chưa có món “'+esc(q)+'” trong kho</b>'+
+      if (f.type==='DTX') html += '<div class="nostock"><div class="ic">📦</div><b>Chưa có món “'+esc(q)+'” trong dự trữ</b>'+
+        '<span>Kiểm tra lại tên, hoặc làm <b style="display:inline;font-size:15px;color:var(--dt)">NHẬP DỰ TRỮ</b> trước.</span>'+
+        '<button id="pkGoDtn" style="background:var(--dt)">→ NHẬP DỰ TRỮ</button></div>';
+      else html += '<div class="nostock"><div class="ic">📦</div><b>Chưa có món “'+esc(q)+'” trong kho</b>'+
         '<span>Hàng phải được <b style="display:inline;font-size:15px;color:var(--brand-d)">NHẬP KHO</b> trước rồi mới xuất được.</span>'+
         '<button id="pkGoNhap">→ LÀM PHIẾU NHẬP</button></div>';
     }
@@ -895,6 +905,7 @@ function renderPicker(){
   list.innerHTML = html;
   list.querySelectorAll('[data-p]').forEach(r => r.onclick = () => pickItem(r.dataset.p));
   if ($('pkAddNew')) $('pkAddNew').onclick = () => f.type==='DTN' ? openDtNewName(q) : openNewItem(q);
+  if ($('pkGoDtn')) $('pkGoDtn').onclick = () => { closePicker(); openForm('DTN'); window.scrollTo(0,0); };
   if ($('pkGoNhap')) $('pkGoNhap').onclick = () => { closePicker(); openForm('NHAP'); window.scrollTo(0,0); };
 }
 
@@ -1002,7 +1013,7 @@ function openKeypad(name, init, onOk, opt){
   opt = opt || null;
   KP = { name, expr: String(init||''), fresh: !!init, onOk, opt, nsx: opt ? (opt.nsx||'') : '' };
   const ton = !opt && f && f.kho ? tonForForm(name) : null;
-  const sub = opt ? opt.sub : 'Đơn vị: '+esc(unitOf(name)||'?')+(ton!==null?' · '+(f.type==='DTN'?'Dự trữ ':'Tồn ')+esc(f.kho)+': '+fmtNum(ton):'');
+  const sub = opt ? opt.sub : 'Đơn vị: '+esc(unitOf(name)||'?')+(ton!==null?' · '+(isDtType(f.type)?'Dự trữ ':'Tồn ')+esc(f.kho)+': '+fmtNum(ton):'');
   const weigh = opt && opt.ord != null;
   $('kpWrap').innerHTML =
     '<div class="kp-bg" id="kpBg"><div class="kp">'+
@@ -1113,6 +1124,7 @@ document.addEventListener('keydown', e => {
 async function savePhieu(){
   const f = S.form;
   if (f.type==='DTN') return saveDtNhap();
+  if (f.type==='DTX') return saveDtXuat();
   const errs = [];
   if (!f.date) errs.push('Chưa chọn ngày');
   if (!f.kho) errs.push('Chưa chọn kho');
@@ -1380,6 +1392,24 @@ async function saveDtNhap(){
   toast(navigator.onLine===false ? '✔ Đã lưu trên máy (sẽ gửi khi có mạng)' : '✔ Đã lưu '+f.lines.length+' món dự trữ');
   const keep = {date:f.date, kho:f.kho}; openForm('DTN'); S.form.date = keep.date; S.form.kho = keep.kho; renderForm(); window.scrollTo(0,0);
 }
+/* ---------- Xuất dự trữ (lấy lẻ, không tạo đơn): ghi vào sheet Giao đơn, tên đơn = DTX_TITLE, đặt = thực ---------- */
+async function saveDtXuat(){
+  const f = S.form, errs = [];
+  if (!f.date) errs.push('Chưa chọn ngày');
+  if (!f.kho) errs.push('Chưa chọn đơn vị');
+  if (!f.lines.length) errs.push('Chưa có món hàng nào');
+  f.lines.forEach((l,i) => { const q = parseQty(l.qty); if (!q || isNaN(q)) errs.push('Món '+(i+1)+': số lượng chưa đúng'); });
+  if (errs.length){ modal('<h2>Chưa lưu được</h2><div class="errbox">'+esc(errs.join('\n'))+'</div><div class="acts"><button class="btn-gray" onclick="closeModal()">Đã hiểu</button></div>'); return; }
+  const rows = f.lines.map(l => { const q = parseQty(l.qty), t = dtStockOf(f.kho, l.name);
+    return '<tr><td>'+esc(l.name)+(q > t ? '<div class="muted" style="color:var(--orange)">dự trữ chỉ còn '+fmtNum(t)+'</div>' : '')+'</td><td class="r">'+fmtNum(q)+' '+esc(unitOf(l.name))+'</td></tr>'; }).join('');
+  const ok = await confirmBox('Lưu phiếu XUẤT DỰ TRỮ?', '<p class="sum"><b>'+fmtDate(f.date)+'</b> · <b>'+esc(f.kho)+'</b>'+(f.note?' · '+esc(f.note):'')+'</p><table class="det">'+rows+'</table>', 'LƯU', 'btn-blue');
+  if (!ok) return;
+  enqueue({op:'dtsave', payload:{ kind:'GIAO', id:newDtId('GD'), date:f.date, unit:f.kho, title:DTX_TITLE, note:f.note, user:S.user,
+    lines:f.lines.map(l => ({name:l.name, unit:unitOf(l.name), ord:Math.round(parseQty(l.qty)*1000)/1000, act:l.qty, nsx:''})) }});
+  lsSet('kho_DTX', f.kho); lsDel(draftKey('DTX'));
+  toast(navigator.onLine===false ? '✔ Đã lưu trên máy (sẽ gửi khi có mạng)' : '✔ Đã xuất '+f.lines.length+' món dự trữ');
+  const keep = {date:f.date, kho:f.kho}; openForm('DTX'); S.form.date = keep.date; S.form.kho = keep.kho; renderForm(); window.scrollTo(0,0);
+}
 
 /* ---------- Đọc bảng đơn hàng dán từ Excel / gõ tay ---------- */
 function numVN(s){
@@ -1434,7 +1464,7 @@ function putOrder(o){ const a = getOrders(), i = a.findIndex(x => x.id===o.id); 
 function doneOrders(){
   const g = {};
   S.dt.giao.forEach(r => {
-    const o = g[r[0]] || (g[r[0]] = {key:r[0], date:r[1], unit:r[2], title:r[3], user:r[9], lines:[]});
+    const o = g[r[0]] || (g[r[0]] = {key:r[0], date:r[1], unit:r[2], title:r[3], user:r[9], note:r[10]||'', lines:[]});
     o.lines.push({name:r[4], unit:r[5], ord:numVN(r[6]) || Number(String(r[6]).replace(',','.')) || 0, act:r[7], nsx:r[8]});
   });
   return Object.values(g).sort((a,b) => a.date<b.date ? 1 : a.date>b.date ? -1 : (dtKeyTime(a.key)<dtKeyTime(b.key) ? 1 : -1));
@@ -1448,7 +1478,7 @@ function showOrders(){
   if (!canDt()) return showHome();
   S.screen='orders'; S.form=null; closePicker(); $('savebar').classList.add('hidden');
   setHeader('Giao đơn', true, true);
-  const local = getOrders(), done = doneOrders().slice(0, 40);
+  const local = getOrders(), done = doneOrders().filter(o => o.title !== DTX_TITLE).slice(0, 40);
   const card = (o, isLocal) => {
     const c = orderCounts(o.lines), n = o.lines.length, pend = !isLocal && S.dt.pend[o.key];
     let st;
@@ -1691,7 +1721,8 @@ function showDtStock(){
     '<div class="dt-note">Không cộng vào tồn kho chung. Tồn thấp nhất là 0 – giao quá phần dự trữ thì phần vượt ghi là <b>“lấy từ hàng cũ chưa đếm”</b>.</div>'+
     '<input class="txt" id="dsq" placeholder="🔍 Tìm tên hàng…" value="'+esc(DT_ST_Q)+'" autocomplete="off" style="margin-bottom:10px">'+
     '<div class="card dts" id="dslist" style="padding:2px 12px"></div>'+
-    '<div class="linkbtns"><button onclick="showDtNhapList()">📋 Phiếu nhập dự trữ đã ghi</button><button onclick="openForm(\'DTN\')">⬇ Nhập dự trữ</button></div>';
+    '<div class="linkbtns"><button onclick="showDtNhapList()">📋 Phiếu nhập / xuất dự trữ đã ghi</button></div>'+
+    '<div class="linkbtns"><button onclick="openForm(\'DTN\')">⬇ Nhập dự trữ</button><button onclick="openForm(\'DTX\')">⬆ Xuất dự trữ</button></div>';
   document.querySelectorAll('#stKho [data-u]').forEach(b => b.onclick = () => { DT_ST_UNIT = b.dataset.u; showDtStock(); });
   $('dsq').oninput = e => { DT_ST_Q = e.target.value; renderDtStock(); };
   renderDtStock(); window.scrollTo(0,0);
@@ -1713,7 +1744,7 @@ function renderDtStock(){
 function dtHistory(unit, name){
   const u = unitOf(name), c = (DT_STOCK[unit]||{})[name] || {q:0, old:0}, h = [];
   S.dt.nhap.forEach(r => { if (r[2]===unit && r[3]===name) h.push({d:r[1], k:r[0], q:parseQty(r[4])||0, t:r[6]||'Nhập dự trữ', p:S.dt.pend[r[0]]}); });
-  S.dt.giao.forEach(r => { if (r[2]===unit && r[4]===name && r[7]!=='') h.push({d:r[1], k:r[0], q:-(parseQty(r[7])||0), t:r[3]||'Giao đơn', p:S.dt.pend[r[0]]}); });
+  S.dt.giao.forEach(r => { if (r[2]===unit && r[4]===name && r[7]!=='') h.push({d:r[1], k:r[0], q:-(parseQty(r[7])||0), t:r[3]===DTX_TITLE ? 'Xuất dự trữ'+(r[10]?' · '+r[10]:'') : (r[3]||'Giao đơn'), p:S.dt.pend[r[0]]}); });
   h.sort((a,b) => a.d<b.d ? 1 : a.d>b.d ? -1 : (dtKeyTime(a.k)<dtKeyTime(b.k) ? 1 : -1));
   modal('<h2>'+esc(name)+'</h2><p class="sum">Dự trữ '+esc(unit)+': <b>'+fmtNum(c.q)+' '+esc(u)+'</b>'+(c.old>1e-9?' · đã lấy từ hàng cũ chưa đếm: <b>'+fmtNum(c.old)+'</b>':'')+'</p>'+
     '<table class="det">'+(h.length ? h.map(r => '<tr><td>'+fmtDate(r.d)+'<div class="muted">'+esc(r.t)+(r.p?' · chờ gửi':'')+'</div></td>'+
@@ -1722,28 +1753,31 @@ function dtHistory(unit, name){
 }
 function showDtNhapList(){
   S.screen='dtnhaplist'; S.form=null; $('savebar').classList.add('hidden');
-  setHeader('Phiếu nhập dự trữ', true, true);
+  setHeader('Phiếu dự trữ đã ghi', true, true);
   const g = {};
-  S.dt.nhap.forEach(r => { const p = g[r[0]] || (g[r[0]] = {key:r[0], date:r[1], unit:r[2], note:r[6], user:r[7], lines:[]}); p.lines.push([r[3], r[4], r[5]]); });
-  const list = Object.values(g).sort((a,b) => a.date<b.date ? 1 : a.date>b.date ? -1 : (dtKeyTime(a.key)<dtKeyTime(b.key) ? 1 : -1)).slice(0, 60);
+  S.dt.nhap.forEach(r => { const p = g[r[0]] || (g[r[0]] = {kind:'NHAP', key:r[0], date:r[1], unit:r[2], note:r[6], user:r[7], lines:[]}); p.lines.push([r[3], r[4], r[5]]); });
+  S.dt.giao.forEach(r => { if (r[3] !== DTX_TITLE) return;
+    const p = g[r[0]] || (g[r[0]] = {kind:'GIAO', key:r[0], date:r[1], unit:r[2], note:r[10]||'', user:r[9], lines:[]}); p.lines.push([r[4], r[7], r[5]]); });
+  const list = Object.values(g).sort((a,b) => a.date<b.date ? 1 : a.date>b.date ? -1 : (dtKeyTime(a.key)<dtKeyTime(b.key) ? 1 : -1)).slice(0, 80);
+  const lbl = p => p.kind==='NHAP' ? 'Nhập dự trữ' : 'Xuất dự trữ';
   $('main').innerHTML = syncBanner() + (list.length ? list.map((p,i) => { const pd = S.dt.pend[p.key];
-    return '<div class="card ph" data-i="'+i+'"><div class="h"><span class="badge" style="background:var(--dt)">DỰ TRỮ</span><b>'+fmtDate(p.date)+'</b><span>'+esc(p.unit)+'</span>'+
+    return '<div class="card ph" data-i="'+i+'"><div class="h"><span class="badge" style="background:'+(p.kind==='NHAP'?'var(--dt)':'var(--orange)')+'">'+(p.kind==='NHAP'?'NHẬP DT':'XUẤT DT')+'</span><b>'+fmtDate(p.date)+'</b><span>'+esc(p.unit)+'</span>'+
       (pd ? (pd.err ? '<span class="badge bad">⚠ Lỗi</span>' : '<span class="badge wait">⏳ Chờ gửi</span>') : '')+
       '<span class="muted" style="margin-left:auto">'+esc(p.user||'')+'</span></div>'+(p.note?'<div class="muted">'+esc(p.note)+'</div>':'')+
       '<div class="items">'+p.lines.slice(0,4).map(l => esc(l[0])+' <b>'+esc(toVN(l[1]))+'</b>').join(' · ')+(p.lines.length>4?' <span class="muted">+'+(p.lines.length-4)+' món</span>':'')+'</div></div>'; }).join('')
-    : '<p class="empty-note">Chưa có phiếu nhập dự trữ.</p>');
+    : '<p class="empty-note">Chưa có phiếu nhập / xuất dự trữ.</p>');
   document.querySelectorAll('.ph[data-i]').forEach(c => c.onclick = () => {
     const p = list[+c.dataset.i];
-    const m = modal('<h2>Nhập dự trữ '+fmtDate(p.date)+' · '+esc(p.unit)+'</h2><div class="muted">'+esc(p.user||'')+(p.note?' · '+esc(p.note):'')+'</div>'+
+    const m = modal('<h2>'+lbl(p)+' '+fmtDate(p.date)+' · '+esc(p.unit)+'</h2><div class="muted">'+esc(p.user||'')+(p.note?' · '+esc(p.note):'')+'</div>'+
       '<table class="det" style="margin-top:8px">'+p.lines.map(l => '<tr><td>'+esc(l[0])+'</td><td class="r">'+fmtNum(parseQty(l[1])||0)+' '+esc(l[2]||unitOf(l[0]))+'</td></tr>').join('')+'</table>'+
       '<div class="acts"><button class="btn-gray" id="nClose">Đóng</button><button class="btn-red" id="nDel">Xoá phiếu</button></div>');
     m.querySelector('#nClose').onclick = closeModal;
     m.querySelector('#nDel').onclick = async () => {
       closeModal();
-      if (!await confirmBox('Xoá phiếu nhập dự trữ?', 'Xoá '+p.lines.length+' món. Việc xoá vẫn ghi vào lịch sử.', 'XOÁ', 'btn-red')) return;
+      if (!await confirmBox('Xoá phiếu '+lbl(p).toLowerCase()+'?', 'Xoá '+p.lines.length+' món. Dự trữ sẽ được tính lại. Việc xoá vẫn ghi vào lịch sử.', 'XOÁ', 'btn-red')) return;
       const pd = S.dt.pend[p.key];
       if (pd && pd.err){ S.outbox = S.outbox.filter(x => x.qid !== pd.qid); persistOutbox(); derive(); updateSyncPill(); }
-      else enqueue({op:'dtdel', kind:'NHAP', key:p.key, user:S.user});
+      else enqueue({op:'dtdel', kind:p.kind, key:p.key, user:S.user});
       toast('Đã xoá phiếu'); showDtNhapList();
     };
   });

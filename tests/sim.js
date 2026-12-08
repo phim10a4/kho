@@ -122,7 +122,7 @@ function fakeFetch(url, opt){
   const dtStock = (u, n) => w.eval('dtStockOf')(u, n);
   const dtOld = (u, n) => ((w.eval('DT_STOCK')[u]||{})[n]||{}).old || 0;
   w.showHome();
-  ok(d.querySelectorAll('.dtile').length === 3 && /Giao đơn/.test(d.getElementById('main').textContent), 'Trang chủ có 3 ô tím: Nhập dự trữ, Giao đơn, Tồn dự trữ');
+  ok(d.querySelectorAll('.dtile').length === 4 && /Xuất dự trữ/.test(d.getElementById('main').textContent) && /Giao đơn/.test(d.getElementById('main').textContent), 'Trang chủ có 4 ô tím: Nhập dự trữ, Xuất dự trữ, Giao đơn, Tồn dự trữ');
   const tonChungTruoc = w.stockOf('Chả lụa', 'KHO ĐÔNG'), sheetTruoc = SHEET.length;
   // Nhập dự trữ: món trong danh mục + tên mới
   w.openForm('DTN');
@@ -199,12 +199,41 @@ function fakeFetch(url, opt){
   ok(DT_CALLS[DT_CALLS.length-1].replace === true && fixture.dutru.giao.length === 4 && dtStock('BLP','Chả lụa') === 0 && dtOld('BLP','Chả lụa') === 0, 'Lưu lại đơn đã sửa: thay dòng cũ (không nhân đôi), giao 150 → dự trữ 0, không lấy hàng cũ');
   w.showOrderResult(ord.id); d.getElementById('resDel').click(); await yes(); await sleep(200);
   ok(fixture.dutru.giao.length === 0 && dtStock('BLP','Chả lụa') === 150, 'Xoá đơn: sheet hết dòng, dự trữ cộng trả lại 150');
+  // ---------- XUẤT DỰ TRỮ (lấy lẻ, không tạo đơn) ----------
+  const giaoTruoc = fixture.dutru.giao.length, sheetTruoc2 = SHEET.length, tonChung2 = w.stockOf('Chả lụa', 'KHO ĐÔNG');
+  w.showHome(); [...d.querySelectorAll('.dtile')].find(b => /Xuất dự trữ/.test(b.textContent)).click();
+  ok(S().screen === 'DTX' && d.getElementById('title').textContent === 'Xuất dự trữ' && d.body.classList.contains('is-dt'), 'Bấm ô Xuất dự trữ → mở màn phiếu xuất dự trữ (tím)');
+  k2 = d.getElementById('fKho'); k2.value = 'BLP'; k2.dispatchEvent(new w.Event('change'));
+  w.openPicker(); search('banh mi khong co');
+  ok(!d.getElementById('pkAddNew') && !!d.getElementById('pkGoDtn'), 'Tìm không thấy: KHÔNG cho thêm tên mới, có nút “Nhập dự trữ”');
+  search('cha lua'); ok(/tồn 150/.test(d.querySelector('#pkList [data-p]').textContent), 'Danh sách chọn hàng hiện dự trữ còn (Chả lụa tồn 150)');
+  d.querySelector('#pkList [data-p]').click();
+  ok(/Dự trữ BLP: 150/.test(d.getElementById('kpWrap').textContent), 'Bàn phím hiện “Dự trữ BLP: 150”');
+  ['2','0','='].forEach(k => w.kpKey(k));
+  search('chan gio dong lanh'); d.querySelector('#pkList [data-p]').click(); ['1','2','0','='].forEach(k => w.kpKey(k)); w.closePicker();
+  ok(/vượt 20, tính là hàng cũ chưa đếm/.test(d.getElementById('items').textContent), 'Xuất quá dự trữ (120 > 100): cảnh báo, vẫn cho lưu');
+  d.getElementById('fNote').value = 'Bếp lấy dùng'; d.getElementById('fNote').dispatchEvent(new w.Event('input'));
+  w.savePhieu(); await yes(); await sleep(150);
+  const xc = DT_CALLS[DT_CALLS.length-1];
+  ok(xc.kind === 'GIAO' && xc.title === 'XUẤT LẺ' && /^GD/.test(xc.id) && xc.note === 'Bếp lấy dùng' && xc.lines[0].ord === 20 && xc.lines[0].act === '20' && xc.lines[1].ord === 120,
+    'Lưu → sheet Giao đơn, tên đơn “XUẤT LẺ”, đặt = thực, kèm lý do');
+  ok(fixture.dutru.giao.length === giaoTruoc + 2 && SHEET.length === sheetTruoc2 && w.stockOf('Chả lụa', 'KHO ĐÔNG') === tonChung2, 'KHÔNG đụng Xuất kho chung, tồn kho chung không đổi');
+  ok(dtStock('BLP','Chả lụa') === 130 && dtStock('BLP','Chân giò đông lạnh') === 0 && dtOld('BLP','Chân giò đông lạnh') === 20, 'Trừ dự trữ: Chả lụa 150→130; Chân giò 100→0, 20 tính hàng cũ chưa đếm (không âm)');
+  ok(S().screen === 'DTX' && S().form.lines.length === 0 && S().form.kho === 'BLP', 'Lưu xong: mở phiếu xuất mới, giữ đơn vị BLP');
+  w.showOrders(); ok(!/XUẤT LẺ/.test(d.getElementById('main').textContent), 'Phiếu xuất lẻ KHÔNG lẫn vào danh sách Giao đơn');
+  w.showDtStock(); d.querySelector('#dslist .stock-item[data-n="Chả lụa"]').click();
+  ok(/Xuất dự trữ · Bếp lấy dùng/.test(d.querySelector('.modal, #modalWrap, body').textContent), 'Lịch sử món ghi “Xuất dự trữ · lý do”'); w.closeModal();
+  w.showDtNhapList();
+  const xcard = [...d.querySelectorAll('.ph[data-i]')].find(c => /XUẤT DT/.test(c.textContent));
+  ok(!!xcard && [...d.querySelectorAll('.ph[data-i]')].some(c => /NHẬP DT/.test(c.textContent)), 'Phiếu dự trữ đã ghi: có cả phiếu NHẬP DT và XUẤT DT');
+  xcard.click(); d.getElementById('nDel').click(); await yes(); await sleep(200);
+  ok(fixture.dutru.giao.length === giaoTruoc && dtStock('BLP','Chả lụa') === 150 && dtStock('BLP','Chân giò đông lạnh') === 100, 'Xoá phiếu xuất dự trữ: sheet sạch, dự trữ trả lại 150 / 100');
   // Người không có tên ở CAI_DAT cột F: không thấy hàng dự trữ
   w.eval('S').user = 'Lan'; w.showHome();
   ok(d.querySelectorAll('.dtile').length === 0 && !/HÀNG DỰ TRỮ/.test(d.getElementById('main').textContent) && d.querySelectorAll('.tile').length === 4, 'Người khác (Lan): trang chủ KHÔNG có khu hàng dự trữ, 4 ô cũ vẫn đủ');
-  w.openForm('DTN'); w.showOrders(); w.showDtStock();
+  w.openForm('DTN'); w.openForm('DTX'); w.showOrders(); w.showDtStock();
   ok(S().screen === 'home', 'Lan cũng không mở được màn dự trữ bằng cách khác');
   w.eval('S').user = 'Hoàng'; w.showHome();
-  ok(d.querySelectorAll('.dtile').length === 3, 'Đổi lại Hoàng: thấy lại 3 ô tím');
+  ok(d.querySelectorAll('.dtile').length === 4, 'Đổi lại Hoàng: thấy lại 4 ô tím');
   console.log(fails ? `\n${fails} kiểm tra lỗi` : '\nTất cả kiểm tra đều đạt'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
