@@ -28,6 +28,7 @@ function makeSheet(name, rows) {               // rows: mảng các dòng, mỗi
         getValues: () => grid(x => x.v), getDisplayValues: () => grid(x => String(x.v)),
         getFormulas: () => grid(x => x.f), getFormulasR1C1: () => grid(x => x.f),
         getFormula: () => cell(r, c).f, getValue: () => cell(r, c).v,
+        setValue(v) { const k = cell(r, c); if (typeof v === 'string' && v[0] === '=') { k.f = v; k.v = 'calc'; } else { k.v = v; k.f = ''; } return rg; },
         setValues(v) { v.forEach((row, i) => row.forEach((x, j) => { const k = cell(r + i, c + j); if (typeof x === 'string' && x[0] === '=') { k.f = x; k.v = 'calc'; } else { k.v = x; k.f = ''; } })); return rg; },
         setFormula(f) { cell(r, c).f = f; return rg; }, setFormulaR1C1(f) { cell(r, c).f = f; cell(r, c).v = 'calc'; return rg; },
         setNumberFormat: () => rg, setFontWeight: () => rg, setBackground: () => rg, setFontColor: () => rg
@@ -69,7 +70,7 @@ const sandbox = {
   CacheService: { getScriptCache: () => ({
     get: k => cacheStore[k] || null, put: (k, v) => { cacheStore[k] = v; },
     remove: k => { delete cacheStore[k]; }, removeAll: ks => ks.forEach(k => delete cacheStore[k]) }) },
-  Utilities: { formatDate: (d) => d.toISOString().slice(0, 10) },
+  Utilities: { formatDate: (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') },
   HtmlService: {}, ContentService: {}
 };
 vm.createContext(sandbox);
@@ -123,5 +124,46 @@ ok(again.dup && names().filter(n => n === 'Nấm đùi gà').length === 1, 'Gử
 err = ''; try { G.khoApi_savePhieu('', { type: 'XUAT', id: 'PX261201-101600CD34', date: '2026-12-01', kho: 'KHO 19', user: 'Hoàng',
   lines: [{ name: 'Hành tím', qty: '1' }], newItems: [{ name: 'Hành tím', unit: 'kg', group: 'RAU' }] }); } catch (e) { err = e.message; }
 ok(/^KHO\|.*không có trong danh mục/.test(err) && names().indexOf('Hành tím') < 0, 'Phiếu xuất gửi kèm món mới → bị từ chối, không thêm vào danh mục');
+
+/* ---------- 8. HÀNG DỰ TRỮ ---------- */
+const nhapLenBefore = nhap.cells.length;
+const sheetBy = n => sheets.find(s => s.name === n);
+let boot = G.khoApi_bootstrap('');
+ok(JSON.stringify(boot.dutru.units) === '["BLP","LĐ 146","LĐ 955"]' && caidat.cells[0][4].v === 'ĐƠN VỊ DỰ TRỮ', 'CAI_DAT tự thêm cột E "ĐƠN VỊ DỰ TRỮ" với BLP, LĐ 146, LĐ 955');
+ok(boot.dutru.nhap.length === 0 && boot.dutru.giao.length === 0 && !sheetBy('Nhập dự trữ'), 'Chưa có dữ liệu dự trữ: không tự tạo sheet khi chỉ đọc');
+const tonBefore = JSON.stringify(boot.stock);
+let rs = G.khoApi_saveDuTru('', { kind: 'NHAP', id: 'DN261208-090000AB12', date: '2026-12-08', unit: 'BLP', user: 'Hoàng', note: 'hàng cũ đếm',
+  lines: [{ name: 'Chân giò đông lạnh', qty: '150', unit: 'kg' }, { name: 'Bê CĐ Việt', qty: '40+30,5', unit: 'kg' }] });
+const sn = sheetBy('Nhập dự trữ');
+ok(rs.ok && sn && sn.cells[0][0].v === 'Mã phiếu' && sn.getLastRow() === 3, 'Nhập dự trữ: tạo sheet riêng có tiêu đề, ghi 2 dòng');
+ok(sn.cells[2][4].f === '=40+(305/10)' && sn.cells[2][0].v === 'DN261208-090000AB12.02', 'SL dạng phép tính ghi công thức kiểu vi_VN, mã dòng .02');
+rs = G.khoApi_saveDuTru('', { kind: 'NHAP', id: 'DN261208-090000AB12', date: '2026-12-08', unit: 'BLP', user: 'Hoàng', lines: [{ name: 'Chân giò đông lạnh', qty: '150' }] });
+ok(rs.dup && sn.getLastRow() === 3, 'Gửi lại cùng phiếu nhập dự trữ: không ghi trùng');
+const order = { kind: 'GIAO', id: 'GD261208-100000CD34', date: '2026-12-08', unit: 'BLP', user: 'Hoàng', title: 'BLP 2/12 – Giao vùng 4',
+  lines: [{ name: 'Chân giò đông lạnh', unit: 'kg', ord: 200, act: '98,2+9,1+91,5', nsx: '2026-11-29' },
+          { name: 'Cá khô', unit: 'kg', ord: 20, act: '20', nsx: '' },
+          { name: 'Đùi bò', unit: 'kg', ord: 215, act: '0', nsx: '' }] };
+rs = G.khoApi_saveDuTru('', order);
+const sg = sheetBy('Giao đơn');
+ok(rs.ok && sg.getLastRow() === 4 && sg.cells[1][7].f === '=(982/10)+(91/10)+(915/10)', 'Giao đơn: ghi sheet riêng, số thực giữ công thức cộng nhiều lần cân');
+ok(sg.cells[1][8].v === -1.2 && sg.cells[2][8].v === 0 && sg.cells[3][8].v === -215, 'Cột Chênh = thực − đặt (thiếu là số âm, giao 0 vẫn ghi)');
+ok(Object.prototype.toString.call(sg.cells[1][9].v) === '[object Date]' &&sg.cells[2][9].v === '', 'Ngày SX ghi dạng ngày, bỏ trống nếu không chọn');
+rs = G.khoApi_saveDuTru('', order);
+ok(rs.dup && sg.getLastRow() === 4, 'Gửi lại cùng đơn: không ghi trùng');
+order.replace = true; order.lines = order.lines.slice(0, 2);
+rs = G.khoApi_saveDuTru('', order);
+const gdRows = () => sg.cells.filter(r => r[0] && String(r[0].v).startsWith('GD')).length;
+ok(rs.ok && gdRows() === 2, 'Sửa đơn đã lưu (replace): thay toàn bộ dòng cũ');
+boot = G.khoApi_bootstrap('');
+ok(boot.dutru.nhap.length === 2 && boot.dutru.nhap[1][4] === '40+30,5' && boot.dutru.nhap[0][1] === '2026-12-08', 'Đọc lại nhập dự trữ: mã, ngày, SL hiển thị');
+ok(boot.dutru.giao.length === 2 && boot.dutru.giao[0][7] === '98,2+9,1+91,5' && boot.dutru.giao[0][8] === '2026-11-29' && boot.dutru.giao[0][3] === 'BLP 2/12 – Giao vùng 4', 'Đọc lại giao đơn: số thực, NSX, tên đơn');
+ok(JSON.stringify(boot.stock) === tonBefore && nhap.cells.length === nhapLenBefore, 'Tồn kho chung và sheet Nhập kho KHÔNG bị ảnh hưởng');
+err = ''; try { G.khoApi_saveDuTru('', { kind: 'NHAP', id: 'DN261208-090100ZZ11', date: '2026-12-08', unit: '', user: 'Hoàng', lines: [{ name: 'A', qty: '1' }] }); } catch (e) { err = e.message; }
+ok(/^KHO\|.*đơn vị/.test(err), 'Thiếu đơn vị → lỗi KHO| (không gửi lại)');
+err = ''; try { G.khoApi_saveDuTru('', { kind: 'GIAO', id: 'DN261208-090100ZZ11', date: '2026-12-08', unit: 'BLP', user: 'Hoàng', lines: [{ name: 'A', ord: 1, act: '1' }] }); } catch (e) { err = e.message; }
+ok(/^KHO\|/.test(err), 'Mã sai loại (DN cho giao đơn) → từ chối');
+rs = G.khoApi_deleteDuTru('', 'GIAO', 'GD261208-100000CD34', 'Hoàng');
+ok(rs.ok && gdRows() === 0 && G.khoApi_deleteDuTru('', 'GIAO', 'GD261208-100000CD34', 'Hoàng').already, 'Xoá đơn: hết dòng; xoá lần 2 coi như xong');
+ok(log.cells.some(r => r[3] && r[3].v === 'GIAO ĐƠN') && log.cells.some(r => r[3] && r[3].v === 'NHẬP DỰ TRỮ'), 'LICH_SU_APP ghi thao tác dự trữ');
 
 console.log(fails ? `\n${fails} kiểm tra lỗi` : '\nTất cả kiểm tra server đều đạt'); process.exit(fails ? 1 : 0);

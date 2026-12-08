@@ -39,6 +39,11 @@ const KHO_CONFIG = {
   DEFAULT_USERS: ['Hoàng'],
   DEFAULT_REASONS: ['Giao khách', 'Sơ chế', 'Hàng hư / huỷ'],
 
+  // ---- HÀNG DỰ TRỮ (BLP, Lữ đoàn…): tách hẳn, KHÔNG cộng vào tồn kho chung ----
+  DT_SHEET_NHAP: 'Nhập dự trữ',  // A mã phiếu, B ngày, C đơn vị, D tên hàng, E SL, F ĐVT, G ghi chú, H người
+  DT_SHEET_GIAO: 'Giao đơn',     // A mã đơn, B ngày giao, C đơn vị, D tên đơn, E tên hàng, F ĐVT, G SL đặt, H SL thực, I chênh, J NSX, K người, L ghi chú
+  DT_DEFAULT_UNITS: ['BLP', 'LĐ 146', 'LĐ 955'],   // danh sách đơn vị (sửa ở CAI_DAT cột E)
+
   RECENT_LIMIT: 80,              // số phiếu gần đây trả về
   CACHE_SETTINGS_SEC: 120,       // cài đặt (CAI_DAT) được nhớ tạm 2 phút
   CACHE_ITEMS_SEC: 600,          // danh mục hàng được nhớ tạm 10 phút
@@ -46,6 +51,8 @@ const KHO_CONFIG = {
 };
 // Mã phiếu tạo từ app: PN261126-094924A7K2 (loại + yyMMdd-HHmmss + 2..4 ký tự ngẫu nhiên)
 const KHO_KEY_RE = /^P[NX]\d{6}-\d{6}[0-9A-Z]{2,4}$/;
+// Mã dự trữ: DN… (nhập dự trữ), GD… (giao đơn)
+const KHO_DT_KEY_RE = /^(DN|GD)\d{6}-\d{6}[0-9A-Z]{2,4}$/;
 // ======================================================
 
 
@@ -62,7 +69,8 @@ function doGet(e) {
 /* ---------------- API cho trang GitHub Pages (fetch POST, dữ liệu JSON) ---------------- */
 const KHO_API = {
   khoApi_getSettings: khoApi_getSettings, khoApi_bootstrap: khoApi_bootstrap,
-  khoApi_savePhieu: khoApi_savePhieu, khoApi_deletePhieu: khoApi_deletePhieu, khoApi_itemHistory: khoApi_itemHistory
+  khoApi_savePhieu: khoApi_savePhieu, khoApi_deletePhieu: khoApi_deletePhieu, khoApi_itemHistory: khoApi_itemHistory,
+  khoApi_saveDuTru: khoApi_saveDuTru, khoApi_deleteDuTru: khoApi_deleteDuTru
 };
 function doPost(e) {
   let out;
@@ -102,6 +110,7 @@ function khoApi_bootstrap(pin) {
     stock: kho_computeStock_(ss, nhap, xuat),
     recent: kho_recentGroups_(nhap, xuat),
     khos: kho_mergeKhos_(s.khos, nhap, xuat),
+    dutru: kho_dtRead_(ss, s.dtUnits),
     serverTime: Utilities.formatDate(new Date(), KHO_CONFIG.TZ, 'yyyy-MM-dd HH:mm')
   };
 }
@@ -224,6 +233,172 @@ function khoApi_itemHistory(pin, name) {
   });
   out.sort((a, b) => b.ts - a.ts);
   return out.slice(0, 40);
+}
+
+
+/* ================= HÀNG DỰ TRỮ (BLP, Lữ đoàn…) =================
+ * Tách hẳn khỏi kho chung: ghi vào sheet riêng "Nhập dự trữ" và "Giao đơn".
+ * Tồn dự trữ do điện thoại tự tính (cộng nhập, trừ số THỰC giao, không bao giờ âm).
+ */
+const KHO_DT_HEAD = {
+  NHAP: ['Mã phiếu', 'Ngày', 'Đơn vị', 'Tên hàng', 'Số lượng', 'ĐVT', 'Ghi chú', 'Người ghi'],
+  GIAO: ['Mã đơn', 'Ngày giao', 'Đơn vị', 'Tên đơn', 'Tên hàng', 'ĐVT', 'SL đặt', 'SL thực', 'Chênh (thực − đặt)', 'Ngày SX', 'Người cân', 'Ghi chú']
+};
+
+function kho_dtSheet_(ss, kind, create) {
+  const name = kind === 'NHAP' ? KHO_CONFIG.DT_SHEET_NHAP : KHO_CONFIG.DT_SHEET_GIAO;
+  let sh = ss.getSheetByName(name);
+  if (!sh && create) {
+    sh = ss.insertSheet(name);
+    const head = KHO_DT_HEAD[kind];
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#6a3fb5').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function kho_dtDateStr_(d) {
+  if (d instanceof Date) return Utilities.formatDate(d, KHO_CONFIG.TZ, 'yyyy-MM-dd');
+  return String(d || '').trim();
+}
+
+/** Đọc 2 sheet dự trữ, trả về dạng gọn cho điện thoại. */
+function kho_dtRead_(ss, units) {
+  const out = { units: (units && units.length) ? units : KHO_CONFIG.DT_DEFAULT_UNITS.slice(), nhap: [], giao: [] };
+  const read = (kind, width, qtyCol) => {
+    const sh = kho_dtSheet_(ss, kind, false);
+    if (!sh || sh.getLastRow() < 2) return [];
+    const n = sh.getLastRow() - 1;
+    const vals = sh.getRange(2, 1, n, width).getValues();
+    const forms = sh.getRange(2, qtyCol, n, 1).getFormulas();
+    return vals.map((r, i) => ({ r: r, f: forms[i][0] })).filter(x => String(x.r[0] || '').trim());
+  };
+  const keyOf = id => String(id).replace(/\.\d+$/, '');
+  // [mã, ngày, đơn vị, tên, SL, ĐVT, ghi chú, người]
+  read('NHAP', 8, 5).forEach(x => {
+    const r = x.r;
+    if (!String(r[3]).trim() || r[4] === '') return;
+    out.nhap.push([keyOf(r[0]), kho_dtDateStr_(r[1]), String(r[2]).trim(), String(r[3]).trim(),
+      kho_qtyText_(x.f, r[4]), String(r[5] || ''), String(r[6] || ''), String(r[7] || '')]);
+  });
+  // [mã, ngày giao, đơn vị, tên đơn, tên hàng, ĐVT, SL đặt, SL thực, NSX, người, ghi chú]
+  read('GIAO', 12, 8).forEach(x => {
+    const r = x.r;
+    if (!String(r[4]).trim()) return;
+    out.giao.push([keyOf(r[0]), kho_dtDateStr_(r[1]), String(r[2]).trim(), String(r[3] || ''), String(r[4]).trim(),
+      String(r[5] || ''), String(r[6]).replace('.', ','), r[7] === '' ? '' : kho_qtyText_(x.f, r[7]),
+      kho_dtDateStr_(r[9]), String(r[10] || ''), String(r[11] || '')]);
+  });
+  return out;
+}
+
+/** Tìm các dòng của 1 mã phiếu / mã đơn ở cột A. */
+function kho_dtFindRows_(sh, key) {
+  const rows = [];
+  if (!sh || sh.getLastRow() < 2) return rows;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().forEach((r, i) => {
+    if (String(r[0]).replace(/\.\d+$/, '') === key) rows.push(i + 2);
+  });
+  return rows;
+}
+
+function kho_dtDate_(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return null;
+  const p = s.split('-').map(Number);
+  return new Date(p[0], p[1] - 1, p[2]);
+}
+
+/**
+ * Lưu phiếu nhập dự trữ / đơn đã cân. Gọi lại nhiều lần vẫn an toàn.
+ * payload = { kind:'NHAP'|'GIAO', id:'DN…'|'GD…', replace:true (= sửa đơn đã lưu), date, unit (đơn vị), user, note,
+ *   NHAP: lines:[{name, qty, unit}]
+ *   GIAO: title, lines:[{name, unit, ord, act, nsx}] – ord: số đặt, act: số thực (biểu thức, 0 = không giao), nsx: yyyy-MM-dd hoặc '' }
+ */
+function khoApi_saveDuTru(pin, p) {
+  kho_checkPin_(pin);
+  const kind = p && p.kind;
+  if (kind !== 'NHAP' && kind !== 'GIAO') kho_fail_('Loại phiếu dự trữ không hợp lệ');
+  if (!KHO_DT_KEY_RE.test(p.id || '') || p.id.slice(0, 2) !== (kind === 'NHAP' ? 'DN' : 'GD')) kho_fail_('Mã phiếu không hợp lệ');
+  if (!p.user) kho_fail_('Chưa chọn người nhập');
+  const unit = kho_cleanName_(p.unit);
+  if (!unit) kho_fail_('Chưa chọn đơn vị');
+  const dateObj = kho_dtDate_(p.date);
+  if (!dateObj) kho_fail_('Ngày không hợp lệ');
+
+  const rows = [], errors = [];
+  (p.lines || []).forEach((ln, i) => {
+    const name = kho_cleanName_(ln.name);
+    if (!name) { errors.push('Dòng ' + (i + 1) + ': chưa có tên hàng'); return; }
+    if (name.length > KHO_CONFIG.NEW_ITEM_MAX_LEN) { errors.push('Dòng ' + (i + 1) + ': tên quá dài'); return; }
+    const dvt = kho_cleanName_(ln.unit);
+    if (kind === 'NHAP') {
+      const q = kho_parseQty_(ln.qty);
+      if (q === null || q.value <= 0) { errors.push('Dòng ' + (i + 1) + ': số lượng không hợp lệ'); return; }
+      rows.push({ name: name, dvt: dvt, q: q });
+    } else {
+      const ord = Number(String(ln.ord).replace(',', '.'));
+      if (!(ord >= 0)) { errors.push('Dòng ' + (i + 1) + ': số đặt không hợp lệ'); return; }
+      const actRaw = String(ln.act == null ? '' : ln.act).trim();
+      const q = actRaw === '' ? null : kho_parseQty_(actRaw);
+      if (actRaw !== '' && (q === null || q.value < 0)) { errors.push('Dòng ' + (i + 1) + ': số thực không hợp lệ'); return; }
+      const nsx = ln.nsx ? kho_dtDate_(ln.nsx) : '';
+      if (nsx === null) { errors.push('Dòng ' + (i + 1) + ': ngày sản xuất không hợp lệ'); return; }
+      rows.push({ name: name, dvt: dvt, ord: ord, q: q, nsx: nsx });
+    }
+  });
+  if (errors.length) kho_fail_(errors.join('\n'));
+  if (!rows.length) kho_fail_('Chưa có món nào');
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = kho_dtSheet_(ss, kind, true);
+    const old = kho_dtFindRows_(sh, p.id);
+    if (old.length && !p.replace) return { ok: true, key: p.id, dup: true };   // gửi trùng
+    if (old.length) kho_deleteRows_(sh, old);
+    const start = Math.max(sh.getLastRow(), 1) + 1;
+    const note = String(p.note || '');
+    const data = rows.map((r, i) => {
+      const id = p.id + '.' + String(i + 1).padStart(2, '0');
+      if (kind === 'NHAP') return [id, dateObj, unit, r.name, r.q.formula || r.q.value, r.dvt, note, p.user];
+      const act = r.q ? (r.q.formula || r.q.value) : '';
+      const diff = r.q ? Math.round((r.q.value - r.ord) * 1000) / 1000 : '';
+      return [id, dateObj, unit, String(p.title || ''), r.name, r.dvt, r.ord, act, diff, r.nsx, p.user, note];
+    });
+    if (start + data.length - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), start + data.length - sh.getMaxRows() + 20);
+    sh.getRange(start, 1, data.length, data[0].length).setValues(data);
+    sh.getRange(start, 2, data.length, 1).setNumberFormat('dd/MM/yyyy');
+    if (kind === 'GIAO') sh.getRange(start, 10, data.length, 1).setNumberFormat('dd/MM/yyyy');
+    SpreadsheetApp.flush();
+    kho_log_(old.length ? 'SỬA' : 'TẠO', kind === 'NHAP' ? 'NHẬP DỰ TRỮ' : 'GIAO ĐƠN', p.id, p.user, {
+      text: 'Ngày ' + p.date + ' | ' + unit + (p.title ? ' | ' + p.title : '') + (note ? ' | ' + note : ''),
+      mon: rows.map(r => r.name + ': ' + (kind === 'NHAP' ? r.q.text : 'đặt ' + r.ord + ' / thực ' + (r.q ? r.q.text : '?')))
+    });
+    return { ok: true, key: p.id, count: rows.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Xoá phiếu nhập dự trữ / đơn đã cân. Không thấy = đã xoá rồi. */
+function khoApi_deleteDuTru(pin, kind, key, user) {
+  kho_checkPin_(pin);
+  if (kind !== 'NHAP' && kind !== 'GIAO') kho_fail_('Loại phiếu dự trữ không hợp lệ');
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = kho_dtSheet_(ss, kind, false);
+    const rows = kho_dtFindRows_(sh, key);
+    if (!rows.length) return { ok: true, already: true };
+    kho_deleteRows_(sh, rows);
+    SpreadsheetApp.flush();
+    kho_log_('XOÁ', kind === 'NHAP' ? 'NHẬP DỰ TRỮ' : 'GIAO ĐƠN', key, user || '', { text: rows.length + ' dòng' });
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 
@@ -626,7 +801,7 @@ function kho_checkPin_(pin) {
 function kho_readSettings_() {
   const C = KHO_CONFIG;
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('kho_settings_v1');
+  const hit = cache.get('kho_settings_v2');
   if (hit) { try { return JSON.parse(hit); } catch (e) {} }
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -645,17 +820,22 @@ function kho_readSettings_() {
     sh.setColumnWidths(1, 4, 220);
     sh.setFrozenRows(1);
   }
+  // Cột E: đơn vị đặt hàng dự trữ – chưa có thì tạo sẵn
+  if (!String(sh.getRange(1, 5).getValue() || '').trim()) {
+    sh.getRange(1, 5).setValue('ĐƠN VỊ DỰ TRỮ').setFontWeight('bold').setBackground('#6a3fb5').setFontColor('#ffffff');
+    sh.getRange(2, 5, C.DT_DEFAULT_UNITS.length, 1).setValues(C.DT_DEFAULT_UNITS.map(u => [u]));
+  }
   const last = Math.max(sh.getLastRow(), 2);
-  const v = sh.getRange(2, 1, last - 1, 4).getDisplayValues();
+  const v = sh.getRange(2, 1, last - 1, 5).getDisplayValues();
   const col = i => v.map(r => String(r[i]).trim()).filter(x => x);
-  const s = { users: col(0), khos: col(1), reasons: col(2), pin: String(v[0][3] || '').trim() };
-  try { cache.put('kho_settings_v1', JSON.stringify(s), C.CACHE_SETTINGS_SEC); } catch (e) {}
+  const s = { users: col(0), khos: col(1), reasons: col(2), pin: String(v[0][3] || '').trim(), dtUnits: col(4) };
+  try { cache.put('kho_settings_v2', JSON.stringify(s), C.CACHE_SETTINGS_SEC); } catch (e) {}
   return s;
 }
 
 /** Chạy tay hàm này nếu vừa sửa CAI_DAT / danh mục và muốn app thấy ngay. */
 function khoXoaBoNhoTam() {
-  CacheService.getScriptCache().removeAll(['kho_settings_v1', 'kho_items_v1']);
+  CacheService.getScriptCache().removeAll(['kho_settings_v2', 'kho_items_v1']);
 }
 
 function kho_log_(action, typeLabel, key, user, detail) {

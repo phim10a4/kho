@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Mockup Giao đơn dự trữ</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--line:#d6e2d4;--dt:#6a3fb5;--dt-l:#8e5bd6;--dt-bg:#f1ebfb;--dt-d:#4b2a86;--ok:#2e7d32;--ok-bg:#e8f5e9;--lack:#c2570a;--lack-bg:#fff3e0;--over:#1565c0;--over-bg:#e3f2fd;--bg:#f3f7f2}
+  *{box-sizing:border-box}
+  body{margin:0;background:#dfe6dd;font-family:"Be Vietnam Pro",Arial,sans-serif;color:#1b1b1b;padding:24px}
+  h1{margin:0 0 4px;font-size:25px;color:var(--dt-d)}
+  .intro{margin:0 0 18px;font-size:15px;color:#455a64;max-width:1520px}
+  .row{display:flex;gap:20px;align-items:flex-start}
+  .col{width:360px}
+  .cap{font-weight:800;font-size:17px;margin:0 0 4px;color:var(--dt-d)}
+  .capsub{font-size:13.5px;color:#546e7a;margin:0 0 10px;min-height:76px}
+  .phone{width:360px;height:780px;background:var(--bg);border-radius:32px;border:10px solid #1f2a1f;overflow:hidden;position:relative;font-size:17px;display:flex;flex-direction:column}
+  .hd{background:linear-gradient(135deg,var(--dt-d),var(--dt) 60%,var(--dt-l));color:#fff;display:flex;align-items:center;gap:8px;padding:11px 12px;min-height:56px}
+  .hd h2{margin:0;font-size:17px;flex:1;line-height:1.2}.hd h2 small{display:block;font-weight:400;font-size:12px;opacity:.85}.hd .b{font-size:28px;line-height:1}
+  .body{flex:1;padding:10px 12px;overflow:hidden}
+  .card{background:#fff;border-radius:16px;padding:12px;margin-bottom:10px;box-shadow:0 2px 8px rgba(0,0,0,.05)}
+  .btn{border-radius:14px;padding:14px;font-size:17px;font-weight:800;color:#fff;text-align:center;background:linear-gradient(135deg,var(--dt-d),var(--dt-l))}
+  .btn.g{background:#eef2ed;color:#4b5a4e;font-weight:600}
+  .btn.ok{background:var(--ok)}
+  .bar{background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:10px}.bar .btn{flex:1}.bar .btn.g{flex:none}
+  /* list đơn */
+  .don{background:#fff;border-radius:16px;padding:12px;margin-bottom:10px;box-shadow:0 2px 8px rgba(0,0,0,.05);border-left:6px solid var(--dt)}
+  .don b{font-size:16px;display:block}.don .m{font-size:13px;color:#6b7a6e;margin-top:2px}
+  .prog{height:8px;background:#eee8f6;border-radius:6px;margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;background:var(--dt)}
+  .st{display:inline-block;font-size:12px;font-weight:800;border-radius:8px;padding:2px 8px;margin-top:6px}
+  .st.run{background:var(--dt-bg);color:var(--dt-d)}.st.done{background:var(--ok-bg);color:var(--ok)}.st.lack{background:var(--lack-bg);color:var(--lack)}
+  .two{display:flex;gap:8px;margin-bottom:12px}.two .btn{flex:1;font-size:15px;padding:12px 6px}
+  .two .btn.o{background:#fff;color:var(--dt-d);border:2px solid var(--dt)}
+  .sec{font-size:12px;font-weight:800;color:#8a7aa6;letter-spacing:.5px;margin:12px 2px 6px}
+  /* cân */
+  .ln{background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px;box-shadow:0 1px 3px rgba(0,0,0,.05);border-left:6px solid #d5cbe6}
+  .ln.ok{border-left-color:var(--ok)}.ln.lack{border-left-color:var(--lack)}.ln.over{border-left-color:var(--over)}
+  .ln .n{flex:1;min-width:0}.ln .n b{display:block;font-size:15.5px}
+  .ln .n span{font-size:12.5px;color:#6b7a6e}
+  .ln .r{text-align:right;white-space:nowrap}
+  .ln .d{font-size:12px;color:#8a7aa6}
+  .ln .v{font-weight:800;font-size:16px}
+  .ln .tag{display:inline-block;font-size:11.5px;font-weight:800;border-radius:7px;padding:1px 7px;margin-top:2px}
+  .tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.lack{background:var(--lack-bg);color:var(--lack)}.tag.over{background:var(--over-bg);color:var(--over)}
+  .ln .du{border:2px solid var(--ok);color:var(--ok);border-radius:10px;padding:6px 10px;font-weight:800;font-size:14px;background:#fff}
+  .sum{display:flex;gap:6px;margin-bottom:10px}.sum div{flex:1;background:#fff;border-radius:12px;padding:8px 4px;text-align:center;font-size:11.5px;color:#6b7a6e}
+  .sum b{display:block;font-size:19px}
+  /* keypad sheet */
+  .dim{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+  .kp{position:absolute;left:0;right:0;bottom:0;background:#e9eaec;border-radius:20px 20px 0 0;padding:12px 12px 14px}
+  .kp .t{font-weight:800;font-size:17px}.kp .t span{display:block;font-weight:400;font-size:13px;color:#616161}
+  .kp .disp{text-align:right;margin:4px 2px 2px}.kp .disp .e{font-size:28px;font-weight:600}.kp .disp .s{font-size:16px;color:#616161}
+  .kp .diff{text-align:right;font-weight:800;color:var(--lack);font-size:14px;margin-bottom:6px}
+  .nsx{display:flex;gap:6px;align-items:center;margin:6px 0 8px;flex-wrap:wrap}.nsx .l{font-size:12px;font-weight:800;color:#555;margin-right:2px}
+  .nsx span.c{border:2px solid #cfd3d8;background:#fff;border-radius:10px;padding:5px 9px;font-size:13.5px;font-weight:600}
+  .nsx span.c.on{background:var(--dt);border-color:var(--dt);color:#fff}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .grid div{border-radius:999px;height:46px;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:600;background:linear-gradient(#fafafa,#ececec);box-shadow:0 2px 3px rgba(0,0,0,.12)}
+  .grid .op{background:linear-gradient(#e2e3e6,#d3d5d9)}.grid .eq{background:linear-gradient(#ffa54f,#ff7a00);color:#fff}
+  .kp .acts{display:flex;gap:8px;margin-top:10px}.kp .acts .btn{flex:1;padding:12px;font-size:15px}
+  /* báo cáo */
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{font-size:11px;color:#6b7a6e;text-align:right;padding:4px 3px;border-bottom:1.5px solid #e0d8ee}th:first-child{text-align:left}
+  td{padding:6px 3px;border-bottom:1px solid #f0ecf7;text-align:right;white-space:nowrap}td:first-child{text-align:left;white-space:normal}
+  td.lack{color:var(--lack);font-weight:800}td.over{color:var(--over);font-weight:800}td.ok{color:var(--ok);font-weight:800}
+  .msg{background:#e7f6e7;border-radius:12px;padding:10px;font-size:12.5px;line-height:1.45;font-family:Consolas,monospace;white-space:pre-line;color:#1b3a1d;margin-top:8px}
+  .info{font-size:12.5px;color:var(--dt-d);background:var(--dt-bg);border-radius:10px;padding:8px 10px;line-height:1.4;margin-top:8px}
+</style>
+</head>
+<body>
+<h1>GIAO ĐƠN DỰ TRỮ: cân hàng theo đơn, thay cho tờ đơn giấy</h1>
+<p class="intro">Đơn chỉ cần <b>số TỔNG</b> từng món (bỏ cột tên tàu). Lúc cân: mỗi món bấm <b>ĐỦ</b> hoặc gõ số thực, chọn ngày sản xuất. Xong đơn: app <b>tự trừ tồn dự trữ</b> (không âm) theo số thực, ghi vào sheet để kế toán đối chiếu biên bản, và soạn sẵn tin nhắn gửi Zalo.</p>
+<div class="row">
+
+  <!-- 1 -->
+  <div class="col">
+    <p class="cap">① Danh sách đơn</p>
+    <p class="capsub">Đơn mới: <b>dán từ Excel</b> (chép bảng đơn, app tự lấy tên món + cột Tổng) hoặc nhập tay. Thanh tím cho biết đã cân bao nhiêu món.</p>
+    <div class="phone">
+      <div class="hd"><span class="b">‹</span><h2>Giao đơn dự trữ<small>BLP · LĐ 146 · LĐ 955</small></h2></div>
+      <div class="body">
+        <div class="two"><div class="btn">📋 DÁN TỪ EXCEL</div><div class="btn o">✏️ NHẬP TAY</div></div>
+        <div class="sec">ĐANG CÂN</div>
+        <div class="don"><b>BLP 8/12 – Giao Cam Ranh</b><div class="m">16 món · tổng đặt 875 kg</div><div class="prog"><i style="width:44%"></i></div><span class="st run">Đã cân 7/16</span></div>
+        <div class="sec">ĐÃ XONG</div>
+        <div class="don" style="border-left-color:#c2570a"><b>BLP 2/12 – Giao vùng 4</b><div class="m">10 món · giao 08/12 · Toàn</div><span class="st lack">Thiếu 4 món · đã gửi kế toán</span></div>
+        <div class="don" style="border-left-color:#2e7d32"><b>LĐ 146 – 28/11</b><div class="m">8 món · giao 28/11 · Hoàng</div><span class="st done">Đủ đơn</span></div>
+        <div class="don" style="border-left-color:#c2570a"><b>BLP 25/11</b><div class="m">16 món · giao 25/11 · Hoàng</div><span class="st lack">Thiếu 5 món · đã gửi kế toán</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2 -->
+  <div class="col">
+    <p class="cap">② Cân hàng</p>
+    <p class="capsub">Món nào đủ thì bấm <b>ĐỦ</b> (giống gạch số tổng). Lệch thì bấm vào món, gõ số thực. Màu: <b style="color:#2e7d32">xanh đủ</b> · <b style="color:#c2570a">cam thiếu</b> · <b style="color:#1565c0">dương dư</b>.</p>
+    <div class="phone">
+      <div class="hd"><span class="b">‹</span><h2>BLP 2/12 – Giao vùng 4<small>Ngày giao 08/12 · đã cân 8/10</small></h2></div>
+      <div class="body">
+        <div class="sum"><div><b style="color:#2e7d32">4</b>đủ</div><div><b style="color:#c2570a">4</b>thiếu</div><div><b style="color:#1565c0">0</b>dư</div><div><b style="color:#8a7aa6">2</b>chưa cân</div></div>
+        <div class="ln lack"><div class="n"><b>Bê CĐ Việt</b><span>NSX 25/11</span></div><div class="r"><div class="d">đặt 110</div><div class="v">71,5 kg</div><span class="tag lack">thiếu 38,5</span></div></div>
+        <div class="ln ok"><div class="n"><b>Cá khô</b><span>NSX 11/11</span></div><div class="r"><div class="d">đặt 20</div><div class="v">20 kg</div><span class="tag ok">✓ đủ</span></div></div>
+        <div class="ln ok"><div class="n"><b>Cá trắm ĐL làm sạch</b><span>NSX 08/12 · sơ chế hôm nay</span></div><div class="r"><div class="d">đặt 120</div><div class="v">120 kg</div><span class="tag ok">✓ đủ</span></div></div>
+        <div class="ln lack"><div class="n"><b>Chả lụa</b><span>NSX 25/11</span></div><div class="r"><div class="d">đặt 250</div><div class="v">249,5 kg</div><span class="tag lack">thiếu 0,5</span></div></div>
+        <div class="ln lack"><div class="n"><b>Chân giò đông lạnh</b><span>NSX 29/11 · 98,2+9,1+…</span></div><div class="r"><div class="d">đặt 200</div><div class="v">198,8 kg</div><span class="tag lack">thiếu 1,2</span></div></div>
+        <div class="ln"><div class="n"><b>Gà loại I CĐ</b><span>chưa cân</span></div><div class="r"><div class="d">đặt 20</div><div class="du">ĐỦ ✓</div></div></div>
+        <div class="ln"><div class="n"><b>Dê nguyên con ĐL</b><span>chưa cân · 3 con</span></div><div class="r"><div class="d">đặt 3 con</div><div class="du">ĐỦ ✓</div></div></div>
+      </div>
+      <div class="bar"><div class="btn g">Lưu tạm</div><div class="btn">XONG ĐƠN ›</div></div>
+    </div>
+  </div>
+
+  <!-- 3 -->
+  <div class="col">
+    <p class="cap">③ Gõ số thực + ngày sản xuất</p>
+    <p class="capsub">Bàn phím máy tính quen thuộc, cộng nhiều lần cân được (98,2+9,1). Ngày SX bấm chọn, không phải gõ. Có nút <b>ĐỦ</b> điền nhanh số đặt.</p>
+    <div class="phone">
+      <div class="hd"><span class="b">‹</span><h2>BLP 2/12 – Giao vùng 4<small>Ngày giao 08/12</small></h2></div>
+      <div class="body"></div>
+      <div class="dim"></div>
+      <div class="kp">
+        <div class="t">Chân giò đông lạnh<span>Đặt 200 kg · Dự trữ BLP còn 150 kg</span></div>
+        <div class="disp"><div class="e">98,2+9,1+91,5</div><div class="s">= 198,8 kg</div></div>
+        <div class="diff">thiếu 1,2 kg</div>
+        <div class="nsx"><span class="l">NGÀY SX</span><span class="c">Hôm nay</span><span class="c">Hôm qua</span><span class="c on">29/11 ▾</span></div>
+        <div class="grid">
+          <div class="op">AC</div><div class="op">%</div><div class="op">⌫</div><div class="op">÷</div>
+          <div>7</div><div>8</div><div>9</div><div class="op">×</div>
+          <div>4</div><div>5</div><div>6</div><div class="op">−</div>
+          <div>1</div><div>2</div><div>3</div><div class="op">+</div>
+          <div>00</div><div>0</div><div>,</div><div class="eq">=</div>
+        </div>
+        <div class="acts"><div class="btn ok">ĐỦ (200)</div><div class="btn">LƯU SỐ NÀY</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 -->
+  <div class="col">
+    <p class="cap">④ Xong đơn → gửi kế toán</p>
+    <p class="capsub">Bảng đặt / thực / chênh. Bấm <b>Gửi Zalo</b> là mở Zalo với tin soạn sẵn. Đồng thời ghi sheet <b>Giao đơn dự trữ</b> và trừ tồn dự trữ theo số thực.</p>
+    <div class="phone">
+      <div class="hd"><span class="b">‹</span><h2>Kết quả cân<small>BLP 2/12 – Giao vùng 4 · 08/12</small></h2></div>
+      <div class="body">
+        <div class="card" style="padding:10px">
+          <table>
+            <tr><th>Món</th><th>Đặt</th><th>Thực</th><th>Chênh</th></tr>
+            <tr><td>Bê CĐ Việt</td><td>110</td><td>71,5</td><td class="lack">−38,5</td></tr>
+            <tr><td>Cá khô</td><td>20</td><td>20</td><td class="ok">✓</td></tr>
+            <tr><td>Cá trắm ĐL</td><td>120</td><td>120</td><td class="ok">✓</td></tr>
+            <tr><td>Chả lụa</td><td>250</td><td>249,5</td><td class="lack">−0,5</td></tr>
+            <tr><td>Chân giò ĐL</td><td>200</td><td>198,8</td><td class="lack">−1,2</td></tr>
+            <tr><td>Gà loại I CĐ</td><td>20</td><td>20</td><td class="ok">✓</td></tr>
+            <tr><td>Tép khô</td><td>100</td><td>99,4</td><td class="lack">−0,6</td></tr>
+            <tr><td>Dê nguyên con</td><td>3 con</td><td>3 con</td><td class="ok">✓</td></tr>
+          </table>
+        </div>
+        <div class="msg">BLP 2/12 – Giao vùng 4 (giao 08/12)
+Bê 71,5 (thiếu 38,5) · NSX 25/11
+Chả lụa 249,5 (thiếu 0,5) · NSX 25/11
+Chân giò 198,8 (thiếu 1,2) · NSX 29/11
+Tép khô 99,4 (thiếu 0,6) · NSX 30/11
+Còn lại đủ đơn. Dê: 18,9+23,1+18,7</div>
+        <div class="info">Hàng sơ chế ngay hôm đó vẫn ghi bình thường. Tồn dự trữ chỉ trừ tới 0, phần vượt tính là hàng mới / hàng cũ chưa đếm.</div>
+      </div>
+      <div class="bar"><div class="btn g">📋 Chép</div><div class="btn">📤 GỬI ZALO KẾ TOÁN</div></div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

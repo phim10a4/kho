@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Mockup Kho dự trữ</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--brand:#43933c;--brand-d:#2f6b33;--brand-bg:#ecf8ea;--bg:#f3f7f2;--line:#d6e2d4;
+        --dt:#6a3fb5;--dt-l:#8e5bd6;--dt-bg:#f1ebfb;--dt-d:#4b2a86}
+  *{box-sizing:border-box}
+  body{margin:0;background:#dfe6dd;font-family:"Be Vietnam Pro",Arial,sans-serif;color:#1b1b1b;padding:26px}
+  h1{margin:0 0 4px;font-size:26px;color:var(--dt-d)}
+  .intro{margin:0 0 20px;font-size:16px;color:#455a64;max-width:1150px}
+  .row{display:flex;gap:24px;align-items:flex-start}
+  .col{width:370px}
+  .cap{font-weight:800;font-size:18px;margin:0 0 4px;color:var(--dt-d)}
+  .capsub{font-size:14px;color:#546e7a;margin:0 0 10px;min-height:58px}
+  .phone{width:370px;height:780px;background:var(--bg);border-radius:34px;border:10px solid #1f2a1f;overflow:hidden;position:relative;font-size:18px;display:flex;flex-direction:column}
+  /* home */
+  .hero{background:linear-gradient(135deg,#2f6b33 0%,#43933c 60%,#5dac43 100%);color:#fff;padding:18px 18px 58px}
+  .hero b{font-size:19px;display:block}.hero span{font-size:12px;opacity:.9}
+  .stats{margin:-44px 12px 12px;background:#fff;border-radius:16px;box-shadow:0 8px 20px rgba(47,107,51,.15);display:flex;padding:10px 2px}
+  .stats div{flex:1;text-align:center;border-right:1px solid #e6ece5}.stats div:last-child{border:0}
+  .stats b{display:block;font-size:22px;color:var(--brand-d)}.stats span{font-size:11px;color:#6b7a6e}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 12px}
+  .tile{border-radius:18px;padding:12px 14px;color:#fff;min-height:98px;display:flex;flex-direction:column;justify-content:space-between}
+  .tile .i{font-size:24px}.tile b{font-size:18px;display:block}.tile span{font-size:12px;opacity:.92}
+  .t1{background:linear-gradient(135deg,#43933c,#5dac43)}.t2{background:linear-gradient(135deg,#e8710a,#f59e0b)}
+  .t3{background:linear-gradient(135deg,#1f6f8b,#2a9d8f)}.t4{background:linear-gradient(135deg,#4b5563,#6b7280)}
+  .sech{margin:16px 14px 8px;font-size:13px;font-weight:800;color:var(--dt-d);letter-spacing:.5px;display:flex;align-items:center;gap:8px}
+  .sech:after{content:"";flex:1;height:2px;background:#d9ccef}
+  .dtiles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:0 12px}
+  .dtile{border-radius:16px;padding:12px 8px;color:#fff;min-height:96px;background:linear-gradient(135deg,var(--dt),var(--dt-l));text-align:center;display:flex;flex-direction:column;justify-content:center;gap:4px;box-shadow:0 4px 12px rgba(106,63,181,.25)}
+  .dtile .i{font-size:26px}.dtile b{font-size:16px;line-height:1.2}
+  .new{display:inline-block;background:#e65100;color:#fff;font-size:10px;font-weight:800;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+  /* form */
+  .hd{background:linear-gradient(135deg,var(--dt-d),var(--dt) 60%,var(--dt-l));color:#fff;display:flex;align-items:center;gap:8px;padding:12px;min-height:58px}
+  .hd h2{margin:0;font-size:19px;flex:1}.hd .b{font-size:30px;line-height:1}
+  .body{flex:1;padding:12px;overflow:hidden}
+  .card{background:#fff;border-radius:16px;padding:12px;margin-bottom:10px;box-shadow:0 2px 8px rgba(0,0,0,.05)}
+  .lb{font-size:12px;font-weight:700;color:#6b7a6e;text-transform:uppercase;letter-spacing:.6px;margin:0 0 6px}
+  .r2{display:flex;gap:10px}.r2>div{flex:1}
+  .sel{border:1.5px solid var(--line);border-radius:12px;padding:10px;font-weight:700;background:#fbfdfb}
+  .sel.dt{border-color:var(--dt);background:var(--dt-bg);color:var(--dt-d)}
+  .it{display:flex;align-items:center;gap:8px;border-bottom:1px solid #eef2ed;padding:9px 0}
+  .it:last-child{border-bottom:0}
+  .it .n{flex:1;min-width:0}.it .n b{display:block;font-size:16px}.it .n span{font-size:13px;color:#78909c}
+  .it .n .ov{color:var(--dt-d);font-weight:700}
+  .q{background:var(--dt-bg);color:var(--dt-d);border-radius:12px;padding:8px 10px;font-weight:800;font-size:16px;white-space:nowrap}
+  .add{border:2px dashed #c3aee8;color:var(--dt-d);border-radius:14px;padding:12px;font-weight:800;text-align:center;margin-top:8px}
+  .note{font-size:13px;background:var(--dt-bg);color:var(--dt-d);border-radius:10px;padding:8px 10px;line-height:1.4}
+  .bar{background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:10px}
+  .btn{flex:1;border-radius:14px;padding:15px;font-size:18px;font-weight:800;color:#fff;text-align:center;background:linear-gradient(135deg,var(--dt-d),var(--dt-l))}
+  .btn.g{flex:none;background:#eef2ed;color:#4b5a4e;font-weight:600;font-size:16px}
+  /* tồn */
+  .chips{display:flex;gap:8px;margin-bottom:10px}
+  .chip{border:1px solid #dcd0f0;background:#fff;border-radius:20px;padding:8px 14px;font-size:15px;font-weight:600}
+  .chip.on{background:var(--dt);border-color:var(--dt);color:#fff}
+  .st{display:flex;justify-content:space-between;gap:10px;padding:11px 2px;border-bottom:1px solid #eee8f6}
+  .st .n{flex:1}.st .n b{display:block;font-size:16px;font-weight:600}
+  .st .n span{font-size:12px;color:#8a7aa6}
+  .st .v{font-weight:800;font-size:17px;white-space:nowrap;text-align:right}
+  .st .v.zero{color:#b0a4c4}
+  .grp{font-size:12px;font-weight:800;color:var(--dt);letter-spacing:.5px;margin:10px 2px 0}
+</style>
+</head>
+<body>
+<h1>KHO DỰ TRỮ cho đơn vị đặt hàng (BLP, Lữ đoàn 146, 955…)</h1>
+<p class="intro">Nằm trong app hiện tại nhưng <b>tách hẳn</b>: màu tím riêng, ghi vào sheet riêng (<b>Nhập dự trữ / Xuất dự trữ</b>), <b>không cộng</b> vào tồn kho chung. Tồn dự trữ <b>không bao giờ âm</b>: xuất quá thì về 0, phần vượt được ghi nhận là “hàng cũ chưa đếm”.</p>
+<div class="row">
+
+  <!-- 1. Trang chủ -->
+  <div class="col">
+    <p class="cap">① Trang chủ: thêm 3 ô tím</p>
+    <p class="capsub">4 ô cũ giữ nguyên. Bên dưới thêm khu “Hàng dự trữ” với 3 ô to, bấm 1 lần là vào.</p>
+    <div class="phone">
+      <div class="hero"><b>KHO PHÚC XUÂN</b><span>Thực phẩm sạch cho bữa ăn ngon</span></div>
+      <div class="stats"><div><b>4</b><span>Phiếu nhập<br>hôm nay</span></div><div><b>6</b><span>Phiếu xuất<br>hôm nay</span></div><div><b>212</b><span>Mặt hàng<br>còn tồn</span></div></div>
+      <div class="tiles">
+        <div class="tile t1"><div class="i">⬇</div><div><b>Nhập kho</b><span>Hàng về, cất vào kho</span></div></div>
+        <div class="tile t2"><div class="i">⬆</div><div><b>Xuất kho</b><span>Lấy hàng ra khỏi kho</span></div></div>
+        <div class="tile t3"><div class="i">📦</div><div><b>Tồn kho</b><span>Còn bao nhiêu hàng</span></div></div>
+        <div class="tile t4"><div class="i">📋</div><div><b>Phiếu đã ghi</b><span>Xem, sửa, xoá</span></div></div>
+      </div>
+      <div class="sech">HÀNG DỰ TRỮ <span class="new">MỚI</span></div>
+      <div class="dtiles">
+        <div class="dtile"><div class="i">⬇</div><b>Nhập<br>dự trữ</b></div>
+        <div class="dtile"><div class="i">⬆</div><b>Xuất<br>dự trữ</b></div>
+        <div class="dtile"><div class="i">🗄</div><b>Tồn<br>dự trữ</b></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Phiếu xuất dự trữ -->
+  <div class="col">
+    <p class="cap">② Phiếu xuất dự trữ</p>
+    <p class="capsub">Giống phiếu thường, nhưng chọn <b>Đơn vị</b> thay cho Kho. Xuất quá tồn KHÔNG báo đỏ, chỉ ghi chú tím: phần vượt tính là hàng cũ chưa đếm.</p>
+    <div class="phone">
+      <div class="hd"><span class="b">‹</span><h2>Xuất dự trữ</h2></div>
+      <div class="body">
+        <div class="card r2"><div><p class="lb">Ngày xuất</p><div class="sel">08/12/2026</div></div><div><p class="lb">Đơn vị</p><div class="sel dt">BLP ▾</div></div></div>
+        <div class="card">
+          <p class="lb">Hàng hoá (4 món)</p>
+          <div class="it"><div class="n"><b>1. Bắp bò CĐ Việt</b><span>Dự trữ BLP: 40</span><br><span class="ov">↳ vượt 14 → hàng cũ chưa đếm</span></div><div class="q">54 kg</div></div>
+          <div class="it"><div class="n"><b>2. Chân giò đông lạnh</b><span>Dự trữ BLP: 200</span></div><div class="q">186 kg</div></div>
+          <div class="it"><div class="n"><b>3. Gà loại I CĐ</b><span>Dự trữ BLP: 0</span><br><span class="ov">↳ vượt 170 → hàng cũ chưa đếm</span></div><div class="q">170 kg</div></div>
+          <div class="it"><div class="n"><b>4. Vịt CĐ</b><span>Dự trữ BLP: 180</span></div><div class="q">170 kg</div></div>
+          <div class="add">+ THÊM HÀNG</div>
+        </div>
+        <div class="card"><p class="lb">Ghi chú</p><div class="sel" style="font-weight:400;color:#90a4ae">Đơn BLP 8/12 – giao Cam Ranh</div></div>
+      </div>
+      <div class="bar"><div class="btn g">Huỷ</div><div class="btn">LƯU PHIẾU (4 món)</div></div>
+    </div>
+  </div>
+
+  <!-- 3. Tồn dự trữ -->
+  <div class="col">
+    <p class="cap">③ Tồn dự trữ</p>
+    <p class="capsub">Chọn đơn vị ở trên. Tồn thấp nhất là 0. Dòng nhỏ cho biết đã lấy bao nhiêu từ hàng cũ chưa đếm, để sau này kiểm kê đối chiếu.</p>
+    <div class="phone">
+      <div class="hd"><span class="b">‹</span><h2>Tồn dự trữ</h2></div>
+      <div class="body">
+        <div class="chips"><span class="chip on">BLP</span><span class="chip">LĐ 146</span><span class="chip">LĐ 955</span></div>
+        <div class="note">Không cộng vào tồn kho chung. Sheet riêng: <b>Nhập dự trữ / Xuất dự trữ</b>.</div>
+        <div class="grp">THỊT BÒ</div>
+        <div class="st"><div class="n"><b>Bắp bò CĐ Việt</b><span>đã lấy từ hàng cũ: 14 kg</span></div><div class="v zero">0 kg</div></div>
+        <div class="st"><div class="n"><b>Thăn bò CĐ Việt</b></div><div class="v">18 kg</div></div>
+        <div class="grp">THỊT HEO</div>
+        <div class="st"><div class="n"><b>Chân giò đông lạnh</b></div><div class="v">14 kg</div></div>
+        <div class="grp">GIA CẦM</div>
+        <div class="st"><div class="n"><b>Gà loại I CĐ</b><span>đã lấy từ hàng cũ: 170 kg</span></div><div class="v zero">0 kg</div></div>
+        <div class="st"><div class="n"><b>Vịt CĐ</b></div><div class="v">10 kg</div></div>
+        <div class="grp">KHÔ</div>
+        <div class="st"><div class="n"><b>Tép khô</b></div><div class="v">5 kg</div></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

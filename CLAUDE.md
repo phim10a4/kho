@@ -28,7 +28,7 @@ Kiểm kê, chuyển kho: chưa làm (ít dùng, làm sau nếu cần).
   - Web app deployment ID (giữ nguyên, đừng tạo deployment mới, nếu không link chết):
     `AKfycbyjAKzg8t_4_2D_jHlin4Ywbt0KBjnqOG-7WGBj6qN3HdtPbDWP2ZvjYaWKm2oB5-QuEg`
   - Chạy dưới tài khoản Hoàng, quyền truy cập "Bất kỳ ai" (không cần đăng nhập). Bảo vệ bằng **mã PIN** (sheet CAI_DAT ô D2) – server kiểm PIN ở mọi API.
-- `index.html` (web) và `apps-script/KhoAppUI.html` (giao diện cũ trong Apps Script) **gần như giống nhau**; khác ở: hàm `call()` (fetch ↔ google.script.run), thẻ meta/manifest, đăng ký service worker. Sửa giao diện thì **sửa cả hai** (hoặc chỉ web nếu Hoàng bỏ link cũ).
+- `index.html` (web) và `apps-script/KhoAppUI.html` (giao diện cũ trong Apps Script) **gần như giống nhau**; khác ở: hàm `call()` (fetch ↔ google.script.run), thẻ meta/manifest, đăng ký service worker. **Chỉ sửa `index.html`, rồi chạy `node tools/make_appscript_ui.js`** để tạo lại `KhoAppUI.html` (đã kiểm: tạo lại bản cũ giống hệt từng byte). Đừng sửa tay KhoAppUI.html.
 
 ## 4. Cấu trúc thư mục
 | Đường dẫn | Vai trò |
@@ -40,6 +40,7 @@ Kiểm kê, chuyển kho: chưa làm (ít dùng, làm sau nếu cần).
 | `apps-script/KhoAppUI.html` | UI cũ chạy trong Apps Script (HtmlService) |
 | `design/` | 3 phương án giao diện đã đưa Hoàng chọn (đã chọn **A – Thương hiệu xanh**), logo |
 | `tests/` | Giả lập app bằng jsdom (không cần mạng) |
+| `tools/make_appscript_ui.js` | Tạo `apps-script/KhoAppUI.html` từ `index.html` (không để trong `apps-script/` vì clasp sẽ đẩy file .js lên) |
 
 Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.gs, TaoIDNhapXuat.gs, CapnhatTonkho.gs, InNhanDan.gs, PrintDialog.html) – **không đưa lên repo** (chứa ID Google Drive, đã .gitignore), chỉ có trên máy qua clasp; `appsscript.json` thì có trong repo. Xem mục 8 trước khi dùng clasp.
 
@@ -49,7 +50,9 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 | **Tồn Kho** | Danh mục hàng: B tên, C ĐVT, D phân loại, E mã; dữ liệu từ dòng 4. Cột F–O là số liệu tĩnh do script cũ `updateStaticInventoryReport` ghi theo lịch – app **không** đọc. |
 | **Nhập kho / Xuất kho** | Dòng 4 trở đi. App đọc/ghi cột **A** ID, **C** ngày, **E** tên, **G** SL, **H** ghi chú (NCC / lý do), **I** người, **J** kho. **B, D, F là ARRAYFORMULA ở dòng 3 – tuyệt đối không ghi vào.** |
 | **Chuyển Kho** | Chỉ đọc để tính tồn: E tên, G SL, H từ kho, I đến kho |
-| **CAI_DAT** | App tạo nếu thiếu. A người dùng, B kho, C lý do xuất (gợi ý), D2 mã PIN. Cache 2 phút. |
+| **CAI_DAT** | App tạo nếu thiếu. A người dùng, B kho, C lý do xuất (gợi ý), D2 mã PIN, **E đơn vị dự trữ** (tự thêm BLP / LĐ 146 / LĐ 955 nếu E1 trống). Cache 2 phút (key `kho_settings_v2`). |
+| **Nhập dự trữ** | App tạo khi lưu lần đầu. A mã `DN….01`, B ngày, C đơn vị, D tên hàng, E SL (công thức nếu có phép tính), F ĐVT, G ghi chú, H người. |
+| **Giao đơn** | App tạo khi lưu lần đầu. A mã `GD….01`, B ngày giao, C đơn vị, D tên đơn, E tên hàng, F ĐVT, G SL đặt, H SL thực (công thức nếu cộng nhiều lần cân; 0 = không giao), I chênh (thực − đặt), J ngày SX, K người cân, L ghi chú. |
 | **LICH_SU_APP** | Nhật ký tạo/sửa/xoá (chỉ ghi thêm, không đọc lại). Xoá thoải mái. |
 
 ## 6. Quyết định & bẫy đã gặp (QUAN TRỌNG)
@@ -65,9 +68,11 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 10. Dời dòng bằng `Range.copyTo` từng làm **mất công thức ô SL** → nếu phải dời dòng, ghi lại công thức bằng `setValue('=...')` và kiểm tra.
 11. GitHub chặn (CSP) trang github.com fetch ra ngoài – lần đầu đã phải chuyển file qua Drive + clipboard. **Giờ dùng git/clasp, không cần mẹo đó nữa.**
 12. Font **Be Vietnam Pro** từ Google Fonts; mất mạng thì dùng font máy (sw.js có cache font).
-13. Màu thương hiệu: `--brand:#43933c`, `--brand-d:#2f6b33`, `--brand-l:#5dac43`, nền `#f3f7f2`. Phiếu nhập = xanh, phiếu xuất = cam.
+13. Màu thương hiệu: `--brand:#43933c`, `--brand-d:#2f6b33`, `--brand-l:#5dac43`, nền `#f3f7f2`. Phiếu nhập = xanh, phiếu xuất = cam. **Hàng dự trữ = tím** (`--dt:#6a3fb5`, `--dt-d:#4b2a86`).
+14. **Hàng dự trữ tách hẳn kho chung** (Hoàng chốt 12/2026): không ghi Nhập kho/Xuất kho, không cộng vào Tồn kho. Tồn dự trữ do **điện thoại tự tính** (`dtCompute`): cộng nhập, trừ SL **thực** giao, theo thứ tự ngày rồi mã; **không bao giờ âm** – giao quá thì về 0, phần vượt cộng vào "đã lấy từ hàng cũ chưa đếm" (`old`). Tính **theo tên hàng + đơn vị**, tên không cần có trong danh mục Tồn Kho. Hàng sơ chế ngay hôm giao cũng coi là hàng dự trữ (không trừ kho chung). Món giao thiếu **không theo dõi nợ** (kế toán tự lên đơn bù).
+15. Đơn **đang cân chỉ nằm trên điện thoại** (localStorage `khoapp_orders`, nháp tạo đơn `khoapp_order_draft`) – đổi máy giữa chừng là mất đơn đang cân. Bấm XONG ĐƠN mới gửi (`dtsave`, sửa đơn đã lưu gửi `replace:true` cùng mã).
 
-## 7. Tính năng hiện có (bản web v1 / Apps Script bản 52)
+## 7. Tính năng hiện có (bản web v3 / Apps Script – xem lịch sử deploy)
 - Trang chủ: logo, người dùng, trạng thái đồng bộ, thống kê hôm nay (phiếu nhập/xuất, số mặt hàng còn tồn), 4 ô: Nhập / Xuất / Tồn kho / Phiếu đã ghi.
 - Phiếu: Ngày + Kho (select) cùng hàng → danh sách món → **+ THÊM HÀNG** mở màn chọn hàng toàn trang (chỉ ô tìm kiếm, tìm không dấu) → **bàn phím kiểu máy tính** (AC % ⌫ ÷ × − + 00 , =; `%` theo kiểu máy tính điện thoại: `100−5%`=95) → ghi chú/NCC ở cuối (xuất có gợi ý lý do).
 - Lưu tức thì vào **hàng chờ trên máy** (localStorage `khoapp_outbox`), gửi nền; mất mạng vẫn lưu, tự gửi lại; nháp phiếu tự lưu.
@@ -76,6 +81,12 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 - **Thêm món mới (web v2, 12/2026) – CHỈ ở phiếu NHẬP:** màn chọn hàng có nút "➕ THÊM MÓN MỚI" → hộp nhập tên (tự viết hoa chữ đầu, KHÔNG tự thêm dấu), chọn ĐVT (nút), chọn nhóm (cột D), gợi ý "Có phải món này không?" (giống ≥ 50%). Món mới đi kèm phiếu trong `payload.newItems`; server (`kho_addNewItems_`) chèn dòng **sau dòng cuối của nhóm** ở Tồn Kho: B tên, C ĐVT, D nhóm, E `DV000008`; cột ngoài B–O có công thức từng dòng thì chép từ dòng trên; F–O để trống cho script cũ. Đã có (không phân biệt hoa/thường) → dùng tên có sẵn. Ghi LICH_SU_APP "THÊM HÀNG". Phiếu XUẤT tìm không thấy → báo "Chưa có trong kho" + nút "Làm phiếu nhập"; server từ chối `newItems` của phiếu xuất. Mockup: `design/ThemMonMoi_mockup.png`.
 - **Ý tưởng tạm hoãn – Nhập nhanh** (dán tin Zalo / nói / chụp phiếu): mockup `design/NhapNhanh_mockup.png`. Hoàng không muốn tốn phí AI → nếu làm thì bản miễn phí (tách dòng "tên + số" trên máy, OCR Google Drive cho chữ in).
 - Tồn kho: theo kho, chỉ hàng còn tồn, bấm xem lịch sử món (cần mạng).
+- **Hàng dự trữ (web v3, 12/2026)** – khu 3 ô tím ở trang chủ. Mockup: `design/KhoDuTru_mockup.png`, `design/GiaoDon_mockup.png`.
+  - **Nhập dự trữ:** dùng chung màn phiếu (type `DTN`), chọn **Đơn vị** thay Kho; tên chưa có → "Thêm món mới" chỉ hỏi ĐVT (không thêm vào Tồn Kho). Có thể xoá trong "Phiếu nhập dự trữ đã ghi" (chưa có sửa).
+  - **Giao đơn** (thay tờ đơn giấy khi đi cân): Tạo đơn → chọn đơn vị, ngày giao, tên đơn, **dán bảng Excel** (`parseOrderText`: lấy cột tên + cột TỔNG, bỏ cột tên tàu/dòng TỔNG CỘNG; số kiểu vi `1.137`=1137, `86,6`) hoặc gõ mỗi dòng "tên + số". Tự lấy tiêu đề làm tên đơn, tự đoán đơn vị. Tên chưa từng có ở dự trữ có nhãn MỚI, bấm để chọn tên có sẵn / bỏ dòng. → Màn cân: mỗi món nút **ĐỦ ✓** hoặc bấm vào gõ số thực (bàn phím + **NGÀY SX**: Hôm nay / Hôm qua / ngày đã dùng / Ngày khác), màu xanh đủ / cam thiếu / xanh dương dư. → XONG ĐƠN (món chưa cân hỏi "Không giao" = 0) → lưu sheet Giao đơn, trừ dự trữ → màn Kết quả: bảng đặt/thực/chênh + tin nhắn soạn sẵn, nút **Chép** và **Gửi Zalo kế toán** (`navigator.share`, máy không hỗ trợ thì chép). Đơn đã lưu: sửa / xoá.
+  - **Tồn dự trữ:** theo đơn vị, nhóm theo nhóm hàng của danh mục (không có → KHÁC), dòng nhỏ "đã lấy từ hàng cũ chưa đếm"; bấm xem lịch sử (không cần mạng).
+  - Server: `khoApi_saveDuTru` / `khoApi_deleteDuTru`, `kho_dtRead_` trả `dutru` trong bootstrap. Mã `DN…`/`GD…` (regex `KHO_DT_KEY_RE`), gửi trùng bỏ qua, xoá không thấy = xong.
+- **Chưa làm (để sau):** đọc đơn từ ảnh chụp Excel (OCR Google Drive miễn phí) – Hoàng đồng ý ưu tiên dán Excel trước.
 
 ## 8. Quy trình phát hành
 ### Web (GitHub Pages)
@@ -96,7 +107,9 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 
 ### Test
 - `cd tests && npm i && node sim.js` – giả lập app trong jsdom với server giả (mất mạng, gửi lại, bàn phím, chống trùng, thêm món mới).
-- `node server_sim.js` – chạy thật `apps-script/KhoApp.gs` trên Google Sheet giả (chèn món vào cuối nhóm, không trùng, lưu phiếu kèm món mới).
+- `node server_sim.js` – chạy thật `apps-script/KhoApp.gs` trên Google Sheet giả (chèn món vào cuối nhóm, không trùng, lưu phiếu kèm món mới, nhập dự trữ / giao đơn).
+- 12/2026: sim.js 54 kiểm tra, server_sim.js 33 kiểm tra – tất cả đạt.
+- Xem giao diện không cần mạng: chép `index.html` ra thư mục nháp, chèn script giả `fetch` (trả dữ liệu mẫu) và đổi `API_URL` sang địa chỉ không tồn tại, chụp bằng Edge headless cửa sổ **560px** (390px bị cắt mép phải – lỗi của headless, không phải lỗi app). **Cẩn thận: nếu script giả lỗi, trang sẽ gọi server thật.**
 - **Thứ tự phát hành khi đổi cả server lẫn web: `clasp push` + `clasp deploy` TRƯỚC, rồi mới `git push` web** (web mới + server cũ → phiếu lỗi).
 - `clasp push` báo "User has not enabled the Apps Script API" → Hoàng bật lại ở https://script.google.com/home/usersettings (đã gặp 01/12/2026 dù trước đó clone được).
 - Test thật: tạo phiếu ghi chú "TEST APP - se xoa" ở **KHO 19**, kiểm tra sheet, rồi **xoá bằng app** và kiểm tra lại đã sạch.

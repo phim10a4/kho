@@ -18,8 +18,19 @@ const server = {
     const bad = p.lines.filter(l => !fixture.items.some(i => i[0] === l.name));
     if (bad.length) throw new Error('KHO|"' + bad[0].name + '" không có trong danh mục');
     p.lines.forEach(l => SHEET.push({key:k, name:l.name, qty:l.qty, type:p.type})); return {ok:true}; },
-  khoApi_deletePhieu(){ return {ok:true}; }, khoApi_itemHistory(){ return []; }
+  khoApi_deletePhieu(){ return {ok:true}; }, khoApi_itemHistory(){ return []; },
+  // hàng dự trữ – mô phỏng giống server thật (sheet "Nhập dự trữ" / "Giao đơn")
+  khoApi_saveDuTru(pin, p){ const D = fixture.dutru, arr = p.kind==='NHAP' ? D.nhap : D.giao;
+    if (!p.unit) throw new Error('KHO|Chưa chọn đơn vị');
+    if (arr.some(r => r[0]===p.id)){ if (!p.replace) return {ok:true, dup:true}; for (let i=arr.length-1;i>=0;i--) if (arr[i][0]===p.id) arr.splice(i,1); }
+    p.lines.forEach(l => arr.push(p.kind==='NHAP' ? [p.id,p.date,p.unit,l.name,String(l.qty).replace('.',','),l.unit||'',p.note||'',p.user]
+      : [p.id,p.date,p.unit,p.title||'',l.name,l.unit||'',String(l.ord).replace('.',','),l.act,l.nsx||'',p.user,p.note||'']));
+    DT_CALLS.push(p); return {ok:true}; },
+  khoApi_deleteDuTru(pin, kind, key){ const arr = kind==='NHAP' ? fixture.dutru.nhap : fixture.dutru.giao;
+    for (let i=arr.length-1;i>=0;i--) if (arr[i][0]===key) arr.splice(i,1); return {ok:true}; }
 };
+const DT_CALLS = [];
+fixture.dutru = {units:['BLP','LĐ 146','LĐ 955'], nhap:[], giao:[]};
 function fakeFetch(url, opt){
   if (!NET) return Promise.reject(new TypeError('Failed to fetch'));
   const req = JSON.parse(opt.body);
@@ -105,5 +116,88 @@ function fakeFetch(url, opt){
   ok(fixture.items.filter(i => i[0] === 'Nấm đùi gà').length === 1, 'Server có đúng 1 món mới trong danh mục');
   await w.refreshBase(); await sleep(20);
   ok(!w.eval('isNewItem')('Nấm đùi gà') && !!w.eval('ITEM_BY_NAME')['Nấm đùi gà'], 'Tải lại từ server: món nằm trong danh mục, hết nhãn MỚI');
+
+  // ---------- HÀNG DỰ TRỮ ----------
+  const yes = async () => { await sleep(5); d.getElementById('cYes').click(); await sleep(60); };
+  const dtStock = (u, n) => w.eval('dtStockOf')(u, n);
+  const dtOld = (u, n) => ((w.eval('DT_STOCK')[u]||{})[n]||{}).old || 0;
+  w.showHome();
+  ok(d.querySelectorAll('.dtile').length === 3 && /Giao đơn/.test(d.getElementById('main').textContent), 'Trang chủ có 3 ô tím: Nhập dự trữ, Giao đơn, Tồn dự trữ');
+  const tonChungTruoc = w.stockOf('Chả lụa', 'KHO ĐÔNG'), sheetTruoc = SHEET.length;
+  // Nhập dự trữ: món trong danh mục + tên mới
+  w.openForm('DTN');
+  ok(d.body.classList.contains('is-dt') && [...d.querySelectorAll('#fKho option')].map(o => o.value).join('|') === '|BLP|LĐ 146|LĐ 955', 'Nhập dự trữ: màu tím, chọn Đơn vị thay cho Kho');
+  k2 = d.getElementById('fKho'); k2.value = 'BLP'; k2.dispatchEvent(new w.Event('change'));
+  w.openPicker(); search('cha lua'); d.querySelector('#pkList [data-p]').click(); ['1','5','0','='].forEach(k => w.kpKey(k));
+  search('chan gio dong lanh'); ok(!!d.getElementById('pkAddNew'), 'Tên chưa có → có nút thêm tên mới');
+  d.getElementById('pkAddNew').click();
+  ok(!d.getElementById('niGroup'), 'Thêm tên dự trữ: chỉ hỏi đơn vị tính, không hỏi nhóm (không đụng danh mục Tồn Kho)');
+  d.getElementById('niName').value = 'Chân giò đông lạnh'; d.querySelector('[data-u="kg"]').click(); d.getElementById('niOk').click();
+  ['1','0','0','='].forEach(k => w.kpKey(k)); w.closePicker();
+  ok(S().form.lines.length === 2 && S().form.lines[1].u === 'kg', 'Phiếu nhập dự trữ có 2 món (tên mới giữ đơn vị)');
+  w.savePhieu(); await yes(); await sleep(150);
+  ok(DT_CALLS.length === 1 && DT_CALLS[0].kind === 'NHAP' && /^DN\d{6}-\d{6}[0-9A-Z]{4}$/.test(DT_CALLS[0].id) && DT_CALLS[0].lines[1].unit === 'kg', 'Lưu → gửi khoApi_saveDuTru (mã DN…, kèm ĐVT)');
+  ok(SHEET.length === sheetTruoc && w.stockOf('Chả lụa', 'KHO ĐÔNG') === tonChungTruoc, 'KHÔNG ghi vào Nhập kho chung, tồn kho chung không đổi');
+  ok(dtStock('BLP','Chả lụa') === 150 && dtStock('BLP','Chân giò đông lạnh') === 100 && dtStock('LĐ 146','Chả lụa') === 0, 'Tồn dự trữ BLP: Chả lụa 150, Chân giò 100 (đơn vị khác = 0)');
+
+  // Đọc bảng đơn dán từ Excel
+  const TSV = 'ĐƠN BLP 8/12 - GIAO CAM RANH\n' +
+    'STT\tTÊN HÀNG\tĐVT\t09C3\t09C4\tTỔNG\n' +
+    '1\tChả lụa\tkg\t125\t125\t250\n' +
+    '2\tChân giò đông lạnh\tkg\t100\t100\t200\n' +
+    '3\tGà loại I CĐ\tkg\t600\t537\t1.137\n' +
+    '4\tCá khô\tkg\t\t20\t20\n' +
+    '\tTỔNG CỘNG\t\t\t\t1.607\n';
+  const po = w.parseOrderText(TSV);
+  ok(po.title === 'ĐƠN BLP 8/12 - GIAO CAM RANH' && JSON.stringify(po.lines.map(l => [l.raw, l.qty])) === '[["Chả lụa",250],["Chân giò đông lạnh",200],["Gà loại I CĐ",1137],["Cá khô",20]]',
+    'Dán bảng Excel: lấy tên + cột TỔNG (1.137 = 1137), bỏ cột tên tàu và dòng TỔNG CỘNG');
+  const pt = w.parseOrderText('Gà loại I CĐ 20\nChả cá: 86,6 kg\n2. Dê nguyên con 3 con');
+  ok(JSON.stringify(pt.lines.map(l => [l.raw, l.qty, l.unit])) === '[["Gà loại I CĐ",20,""],["Chả cá",86.6,"kg"],["Dê nguyên con",3,"con"]]', 'Gõ tay mỗi dòng “tên + số (+ đơn vị)” cũng đọc được');
+
+  // Tạo đơn
+  w.showOrders(); w.openNewOrder();
+  const ta = d.getElementById('noText'); ta.value = TSV; ta.dispatchEvent(new w.Event('input'));
+  ok(d.getElementById('noTitle').value === 'ĐƠN BLP 8/12 - GIAO CAM RANH' && d.querySelector('#noUnit .chip.on').dataset.u === 'BLP', 'Tự điền tên đơn + tự chọn đơn vị BLP theo tiêu đề');
+  ok(d.querySelectorAll('#noPrev .pv').length === 4 && [...d.querySelectorAll('#noPrev .pv')].filter(x => x.querySelector('.tag-new')).map(x => x.querySelector('.n').firstChild.textContent.trim()).join('|') === 'Gà loại I CĐ|Cá khô', 'Xem trước 4 món; chỉ tên chưa từng có (Gà, Cá khô) mới bị đánh dấu MỚI');
+  d.getElementById('saveBtn').click(); await sleep(20);
+  const ord = JSON.parse(w.localStorage.getItem('khoapp_orders'))[0];
+  ok(S().screen === 'weigh' && ord && ord.lines.length === 4 && ord.lines[2].ord === 1137 && /^GD/.test(ord.id), 'Tạo đơn → vào màn cân, đơn lưu trên máy');
+  // Cân
+  d.querySelector('[data-du="0"]').click();
+  d.querySelector('[data-w="1"]').click();
+  ok(/Dự trữ BLP còn 100/.test(d.getElementById('kpWrap').textContent) && !!d.getElementById('kpDu'), 'Bàn phím cân: hiện số đặt, dự trữ còn, nút ĐỦ');
+  ['9','8',',','2','+','9',',','1','+','9','1',',','5'].forEach(k => w.kpKey(k));
+  ok(d.getElementById('kpDiff').textContent === 'thiếu 1,2 kg', 'Gõ 98,2+9,1+91,5 → báo “thiếu 1,2 kg”');
+  d.querySelector('[data-nsx="'+w.todayStr(-1)+'"]').click();
+  d.getElementById('kpOk').click();
+  let o2 = JSON.parse(w.localStorage.getItem('khoapp_orders'))[0];
+  ok(o2.lines[0].act === '250' && o2.lines[1].act === '98,2+9,1+91,5' && o2.lines[1].nsx === w.todayStr(-1), 'Lưu số thực + ngày SX (Hôm qua); nút ĐỦ điền đúng số đặt');
+  d.querySelector('[data-w="2"]').click(); d.getElementById('kpDu').click();
+  ok(/1 thiếu/.test(d.querySelector('.wsum').textContent.replace(/\s+/g,' ')) || d.querySelectorAll('.wl.lack').length === 1, 'Màu/đếm: 1 món thiếu');
+  // Xong đơn: còn 1 món chưa cân → coi như không giao
+  NET = false;
+  w.finishOrder(); await yes(); await yes();
+  const obx = JSON.parse(w.localStorage.getItem('khoapp_outbox'));
+  ok(obx.length === 1 && obx[0].op === 'dtsave' && obx[0].payload.kind === 'GIAO' && obx[0].payload.lines[3].act === '0', 'Mất mạng: đơn nằm trong hàng chờ; món chưa cân ghi 0 (không giao)');
+  ok(S().screen === 'result' && JSON.parse(w.localStorage.getItem('khoapp_orders')).length === 0, 'Xong đơn → màn kết quả, xoá khỏi danh sách đang cân');
+  const msg = d.getElementById('resMsg').textContent;
+  ok(/Chân giò đông lạnh: 198,8 kg \(98,2\+9,1\+91,5\) \(thiếu 1,2\) · NSX /.test(msg) && /Cá khô: KHÔNG GIAO/.test(msg) && /Chả lụa: 250 kg ✓/.test(msg), 'Tin nhắn kế toán: số thực, phép cộng, thiếu bao nhiêu, NSX');
+  ok(dtStock('BLP','Chả lụa') === 0 && dtOld('BLP','Chả lụa') === 100 && Math.abs(dtStock('BLP','Chân giò đông lạnh')) < 1e-9 && Math.abs(dtOld('BLP','Chân giò đông lạnh') - 98.8) < 1e-9,
+    'Trừ dự trữ theo số thực, KHÔNG ÂM: Chả lụa 150−250 → 0 (lấy 100 từ hàng cũ chưa đếm)');
+  NET = true; w.dispatchEvent(new w.Event('online')); await sleep(250);
+  ok(fixture.dutru.giao.length === 4 && JSON.parse(w.localStorage.getItem('khoapp_outbox')).length === 0, 'Có mạng: đơn đã ghi lên sheet Giao đơn');
+  await w.refreshBase(); await sleep(20);
+  ok(dtStock('BLP','Chả lụa') === 0 && dtOld('BLP','Chả lụa') === 100, 'Tải lại từ server: tồn dự trữ vẫn đúng');
+  w.showDtStock();
+  ok(/Chả lụa/.test(d.getElementById('dslist').textContent) && /hàng cũ chưa đếm: 100/.test(d.getElementById('dslist').textContent), 'Màn Tồn dự trữ hiện “đã lấy từ hàng cũ chưa đếm”');
+  // Sửa đơn đã lưu, rồi xoá đơn → dự trữ cộng trả lại
+  w.showOrderResult(ord.id); d.getElementById('resEdit').click();
+  o2 = JSON.parse(w.localStorage.getItem('khoapp_orders'))[0];
+  ok(o2.edit && o2.id === ord.id && S().screen === 'weigh', 'Sửa đơn đã lưu: mở lại màn cân với số cũ');
+  d.querySelector('[data-w="0"]').click(); w.kpKey('AC'); ['1','5','0'].forEach(k => w.kpKey(k)); d.getElementById('kpOk').click();
+  w.finishOrder(); await yes(); await sleep(250);
+  ok(DT_CALLS[DT_CALLS.length-1].replace === true && fixture.dutru.giao.length === 4 && dtStock('BLP','Chả lụa') === 0 && dtOld('BLP','Chả lụa') === 0, 'Lưu lại đơn đã sửa: thay dòng cũ (không nhân đôi), giao 150 → dự trữ 0, không lấy hàng cũ');
+  w.showOrderResult(ord.id); d.getElementById('resDel').click(); await yes(); await sleep(200);
+  ok(fixture.dutru.giao.length === 0 && dtStock('BLP','Chả lụa') === 150, 'Xoá đơn: sheet hết dòng, dự trữ cộng trả lại 150');
   console.log(fails ? `\n${fails} kiểm tra lỗi` : '\nTất cả kiểm tra đều đạt'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
