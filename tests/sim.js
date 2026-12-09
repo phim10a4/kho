@@ -168,11 +168,29 @@ function fakeFetch(url, opt){
   ok(/Dự trữ BLP còn 100/.test(d.getElementById('kpWrap').textContent) && !!d.getElementById('kpDu'), 'Bàn phím cân: hiện số đặt, dự trữ còn, nút ĐỦ');
   ['9','8',',','2','+','9',',','1','+','9','1',',','5'].forEach(k => w.kpKey(k));
   ok(d.getElementById('kpDiff').textContent === 'thiếu 1,2 kg', 'Gõ 98,2+9,1+91,5 → báo “thiếu 1,2 kg”');
-  d.querySelector('[data-nsx="'+w.todayStr(-1)+'"]').click();
+  // Ngày SX: bấm ô ngày → gõ bằng bàn phím số (ngày hôm qua dạng ddmm)
+  const yd = w.todayStr(-1);
+  d.getElementById('kpNsxF').click();
+  ok(/Gõ ngày SX/.test(d.getElementById('kpTot').textContent) && !d.body.textContent.includes('Hôm qua'), 'Bấm ô NGÀY SX → bàn phím chuyển sang gõ ngày (không còn nút Hôm nay/Hôm qua)');
+  (yd.slice(8)+yd.slice(5,7)).split('').forEach(k => w.kpKey(k));
+  ok(d.getElementById('kpTot').textContent.includes(w.fmtDate(yd)), 'Gõ ddmm → hiện ngày đầy đủ '+w.fmtDate(yd));
   d.getElementById('kpOk').click();
   let o2 = JSON.parse(w.localStorage.getItem('khoapp_orders'))[0];
-  ok(o2.lines[0].act === '250' && o2.lines[1].act === '98,2+9,1+91,5' && o2.lines[1].nsx === w.todayStr(-1), 'Lưu số thực + ngày SX (Hôm qua); nút ĐỦ điền đúng số đặt');
-  d.querySelector('[data-w="2"]').click(); d.getElementById('kpDu').click();
+  ok(o2.lines[0].act === '250' && o2.lines[1].act === '98,2+9,1+91,5' && o2.lines[1].nsx === w.todayStr(-1), 'Lưu số thực + ngày SX gõ tay (LƯU chốt luôn ngày); nút ĐỦ điền đúng số đặt');
+  // Đặt lại về "chưa cân": mở món đã cân, AC, LƯU
+  d.querySelector('[data-w="0"]').click(); w.kpKey('AC');
+  ok(/Để trống \+ LƯU = chưa cân/.test(d.getElementById('kpTot').textContent), 'Bàn phím cân trống: gợi ý “Để trống + LƯU = chưa cân”');
+  d.getElementById('kpOk').click();
+  o2 = JSON.parse(w.localStorage.getItem('khoapp_orders'))[0];
+  ok(o2.lines[0].act === '' && !d.getElementById('kpWrap').innerHTML && !!d.querySelector('[data-du="0"]'), 'Để trống + LƯU → món trở về chưa cân (hiện lại nút ĐỦ)');
+  d.querySelector('[data-du="0"]').click();
+  // ngày SX đã dùng trong đơn hiện thành nút nhanh; chọn lịch 📅 có sẵn
+  d.querySelector('[data-w="2"]').click();
+  ok(!!d.querySelector('[data-nsx="'+yd+'"]') && !!d.getElementById('kpNsxIn'), 'Món khác: có nút ngày SX đã dùng ('+w.dd(yd)+') + nút lịch 📅');
+  d.getElementById('kpNsxF').click(); ['3','2','1','3'].forEach(k => w.kpKey(k)); w.kpKey('=');
+  ok(/chưa đúng/.test(d.getElementById('kpMsg').textContent) || /chưa đúng/.test(d.getElementById('kpTot').textContent), 'Gõ ngày sai (32/13) → báo ngày chưa đúng, không lưu');
+  w.kpKey('AC'); w.kpKey('=');
+  d.getElementById('kpDu').click();
   ok(/1 thiếu/.test(d.querySelector('.wsum').textContent.replace(/\s+/g,' ')) || d.querySelectorAll('.wl.lack').length === 1, 'Màu/đếm: 1 món thiếu');
   // Xong đơn: còn 1 món chưa cân → coi như không giao
   NET = false;
@@ -181,6 +199,10 @@ function fakeFetch(url, opt){
   ok(obx.length === 1 && obx[0].op === 'dtsave' && obx[0].payload.kind === 'GIAO' && obx[0].payload.lines[3].act === '0', 'Mất mạng: đơn nằm trong hàng chờ; món chưa cân ghi 0 (không giao)');
   ok(S().screen === 'result' && JSON.parse(w.localStorage.getItem('khoapp_orders')).length === 0, 'Xong đơn → màn kết quả, xoá khỏi danh sách đang cân');
   const msg = d.getElementById('resMsg').textContent;
+  ok(d.getElementById('saveBtn').textContent.includes('GỬI ẢNH') && d.getElementById('cancelBtn').textContent.includes('Lưu ảnh') && !!d.getElementById('resCopy'), 'Màn kết quả: nút Lưu ảnh, Gửi ảnh Zalo, vẫn có tin nhắn chữ + Chép chữ');
+  { const Y = new Date().getFullYear(), pn = w.parseNsx, t = w.todayStr(0);
+    ok(pn('0101') === Y+'-01-01' && pn('1,1') === Y+'-01-01' && pn('01012025') === '2025-01-01' && pn('1,1,25') === '2025-01-01' && pn('3213') === null && pn('') === ''
+      && pn(t.slice(8)+t.slice(5,7)) === t && pn('3112') === (t.slice(5)==='12-31' ? t : (Y-1)+'-12-31'), 'Đọc ngày gõ tay: 0101, 1,1, 01012025, sai → báo; ngày “sau hôm nay” hiểu là năm trước'); }
   ok(/Chân giò đông lạnh: 198,8 kg \(98,2\+9,1\+91,5\) \(thiếu 1,2\) · NSX /.test(msg) && /Cá khô: KHÔNG GIAO/.test(msg) && /Chả lụa: 250 kg ✓/.test(msg), 'Tin nhắn kế toán: số thực, phép cộng, thiếu bao nhiêu, NSX');
   ok(dtStock('BLP','Chả lụa') === 0 && dtOld('BLP','Chả lụa') === 100 && Math.abs(dtStock('BLP','Chân giò đông lạnh')) < 1e-9 && Math.abs(dtOld('BLP','Chân giò đông lạnh') - 98.8) < 1e-9,
     'Trừ dự trữ theo số thực, KHÔNG ÂM: Chả lụa 150−250 → 0 (lấy 100 từ hàng cũ chưa đếm)');
