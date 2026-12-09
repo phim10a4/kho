@@ -76,6 +76,7 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 ## 7. Tính năng hiện có (bản web v3 / Apps Script – xem lịch sử deploy)
 - Trang chủ: logo, người dùng, trạng thái đồng bộ, thống kê hôm nay (phiếu nhập/xuất, số mặt hàng còn tồn), 4 ô: Nhập / Xuất / Tồn kho / Phiếu đã ghi.
 - Phiếu: Ngày + Kho (select) cùng hàng → danh sách món → **+ THÊM HÀNG** mở màn chọn hàng toàn trang (chỉ ô tìm kiếm, tìm không dấu) → **bàn phím kiểu máy tính** (AC % ⌫ ÷ × − + 00 , =; `%` theo kiểu máy tính điện thoại: `100−5%`=95) → ghi chú/NCC ở cuối (xuất có gợi ý lý do).
+- **Bàn phím (web v9, 09/12/2026) giống máy tính điện thoại của Hoàng:** phím tròn (cỡ tự co theo chiều cao màn hình – `kpSize`), dấu ÷×−+=⌫ vẽ nét mảnh (`KP_ICON`), phép tính hiện **1 dòng, trượt ngang** xem lại số đã cộng (tự cuộn tới số mới nhất, con trỏ cam), kết quả xám bên dưới. Chưa có: bấm vào giữa phép tính để sửa (máy tính thật có). Ảnh: `design/BanPhimTron_v9.png`.
 - Lưu tức thì vào **hàng chờ trên máy** (localStorage `khoapp_outbox`), gửi nền; mất mạng vẫn lưu, tự gửi lại; nháp phiếu tự lưu.
 - Hiện tồn theo kho ngay lúc nhập; **xuất vượt tồn chỉ cảnh báo đỏ, vẫn cho lưu** (xem việc tồn đọng).
 - Phiếu đã ghi: lọc, tìm, sửa, xoá (kể cả phiếu đang chờ gửi / bị lỗi).

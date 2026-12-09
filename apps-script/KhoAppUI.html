@@ -104,17 +104,25 @@
   .kp .hd .nm{flex:1;font-weight:800;font-size:19px}
   .kp .hd .nm .muted{display:block;font-weight:400}
   .kp .hd .cl{border:0;background:#d5d7db;border-radius:50%;width:42px;height:42px;font-size:19px}
-  .kp .disp{margin:8px 2px 10px;text-align:right;min-height:92px;display:flex;flex-direction:column;justify-content:flex-end}
-  .kp .disp .ex{font-size:36px;font-weight:600;word-break:break-all;line-height:1.15;color:#212121}
+  /* màn số: 1 dòng, trượt ngang xem lại số đã cộng (giống máy tính điện thoại) */
+  .kp .disp{margin:8px 2px 6px;text-align:right}
+  .kp .disp .ex{font-size:var(--kpex,46px);font-weight:500;line-height:1.25;color:#212121;white-space:nowrap;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:4px 2px;touch-action:pan-x}
+  .kp .disp .ex::-webkit-scrollbar{display:none}
   .kp .disp .ex.fresh{color:#1565c0}
   .kp .disp .ex .ph{color:#9e9e9e}
-  .kp .disp .tot{font-size:22px;color:#616161;min-height:28px}
-  .kp .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-  .kp .grid button{border:0;border-radius:999px;height:60px;font-size:26px;font-weight:600;color:#212121;
-    background:linear-gradient(#fafafa,#ececec);box-shadow:0 2px 4px rgba(0,0,0,.12), inset 0 1px 0 #fff}
-  .kp .grid button:active{filter:brightness(.92)}
-  .kp .grid .op{background:linear-gradient(#e2e3e6,#d3d5d9)}
-  .kp .grid .eq{background:linear-gradient(#ffa54f,#ff7a00);color:#fff;font-size:32px}
+  .kp .disp .ex .cur{display:inline-block;width:3px;height:1em;background:#ff7a00;vertical-align:-.12em;margin-left:2px;animation:kpblink 1s steps(1) infinite}
+  .kp .disp .tot{font-size:30px;color:#6e6e6e;min-height:38px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kp .disp .tot.hint{font-size:17px;white-space:normal;min-height:38px}
+  /* phím tròn */
+  .kp .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--kpgap,12px) 10px;justify-items:center}
+  .kp .grid button{border:0;border-radius:50%;width:100%;aspect-ratio:1/1;max-width:var(--kpk,86px);font-size:34px;font-weight:500;color:#212121;padding:0;
+    background:radial-gradient(circle at 50% 30%,#fdfdfd,#ececee 75%);box-shadow:0 4px 8px rgba(0,0,0,.10), inset 0 1px 0 #fff;font-family:inherit}
+  .kp .grid button:active{filter:brightness(.9)}
+  .kp .grid .op{background:radial-gradient(circle at 50% 30%,#e9e9ec,#d6d7db 75%);font-weight:300;font-size:40px}
+  .kp .grid .op[data-k="AC"],.kp .grid .op[data-k="%"]{font-weight:500;font-size:32px}
+  .kp .grid .eq{background:radial-gradient(circle at 50% 30%,#ffa54f,#ff7a00 75%);color:#fff;font-size:44px;font-weight:300}
+  .kp .grid svg{display:block;margin:auto;pointer-events:none}
   .kp .msg{color:var(--red);font-weight:700;text-align:center;min-height:20px;font-size:15px;margin-bottom:4px}
   .kp .hint{text-align:center;color:#757575;font-size:13px;margin-top:10px}
 
@@ -257,7 +265,7 @@
   .wsum b{display:block;font-size:22px}
   .wl{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:12px;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.05);border-left:6px solid #d5cbe6;cursor:pointer}
   .wl.ok{border-left-color:var(--ok)} .wl.lack{border-left-color:var(--lack)} .wl.over{border-left-color:var(--over)}
-  .wl .n{flex:1;min-width:0} .wl .n b{display:block;font-size:17px;word-break:break-word} .wl .n span{font-size:13.5px;color:#6b7a6e}
+  .wl .n{flex:1;min-width:0} .wl .n b{display:block;font-size:17px;word-break:break-word} .wl .n span{font-size:13.5px;color:#6b7a6e;overflow-wrap:anywhere}
   .wl .n span.nonsx{color:#b0a4c4}
   .wl .r{text-align:right;white-space:nowrap} .wl .d{font-size:13px;color:#8a7aa6} .wl .v{font-weight:800;font-size:18px}
   .tg{display:inline-block;font-size:12.5px;font-weight:800;border-radius:7px;padding:1px 7px;margin-top:2px}
@@ -296,7 +304,7 @@
   table.res td.lack{color:var(--lack);font-weight:800} table.res td.over{color:var(--over);font-weight:800} table.res td.ok{color:var(--ok);font-weight:800}
   .resimg{display:block;width:100%;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.12);background:#fff}
   .resimg-hint{text-align:center;font-size:13px;color:#6b7a6e;margin:6px 0 4px}
-  .msgbox{background:#e7f6e7;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5;white-space:pre-wrap;color:#1b3a1d;margin:10px 0}
+  .msgbox{overflow-wrap:anywhere;background:#e7f6e7;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5;white-space:pre-wrap;color:#1b3a1d;margin:10px 0}
   .linkbtns{display:flex;gap:10px;margin-top:6px} .linkbtns button{flex:1;border:0;border-radius:12px;padding:13px 6px;font-size:16px;font-weight:700;font-family:inherit;background:#eef2ed;color:#4b5a4e}
   .linkbtns button.red{background:#ffebee;color:var(--red)}
   .dts .q.zero{color:#b0a4c4}
@@ -1017,6 +1025,16 @@ const KP_KEYS = [['AC','op'],['%','op'],['⌫','op'],['÷','op'],
                  ['4',''],['5',''],['6',''],['−','op'],
                  ['1',''],['2',''],['3',''],['+','op'],
                  ['00',''],['0',''],[',',''],['=','eq']];
+/* dấu phép tính vẽ nét mảnh, to (giống máy tính điện thoại) */
+const KP_SVG = d => '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
+const KP_ICON = {
+  '÷': KP_SVG('<path d="M5 12h14"/><circle cx="12" cy="6.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="17.5" r="1.3" fill="currentColor" stroke="none"/>'),
+  '×': KP_SVG('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
+  '−': KP_SVG('<path d="M5 12h14"/>'),
+  '+': KP_SVG('<path d="M5 12h14M12 5v14"/>'),
+  '=': KP_SVG('<path d="M5.5 9.5h13M5.5 14.5h13"/>'),
+  '⌫': KP_SVG('<path d="M20 6H9l-5.5 6L9 18h11z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/>')
+};
 /* opt (dùng khi cân giao đơn): { sub, unit, ord: số đặt, nsx, nsxChoices:[...], allowZero } */
 function openKeypad(name, init, onOk, opt){
   const f = S.form;
@@ -1032,10 +1050,11 @@ function openKeypad(name, init, onOk, opt){
       '<div class="disp" id="kpDisp"><div class="ex" id="kpEx"></div><div class="tot" id="kpTot"></div></div>'+
       (weigh ? '<div class="diff" id="kpDiff"></div><div class="nsx" id="kpNsx"></div>' : '')+
       '<div class="msg" id="kpMsg"></div>'+
-      '<div class="grid">'+KP_KEYS.map(k => '<button class="'+k[1]+'" data-k="'+k[0]+'">'+(k[0]==='⌫'?'⌫':k[0])+'</button>').join('')+'</div>'+
+      '<div class="grid">'+KP_KEYS.map(k => '<button class="'+k[1]+'" data-k="'+k[0]+'" aria-label="'+k[0]+'">'+(KP_ICON[k[0]]||k[0])+'</button>').join('')+'</div>'+
       (weigh ? '<div class="acts2"><button class="du" id="kpDu">ĐỦ ('+fmtNum(opt.ord)+')</button><button class="ok" id="kpOk">LƯU SỐ NÀY</button></div>'
              : '<div class="hint">Bấm <b>=</b> để xong</div>')+
     '</div></div>';
+  kpSize(weigh);
   $('kpWrap').querySelectorAll('[data-k]').forEach(b => b.onclick = () => kpKey(b.dataset.k));
   $('kpBg').addEventListener('click', e => { if (e.target.id==='kpBg') closeKeypad(); });
   if (weigh){
@@ -1105,6 +1124,15 @@ function kpNsxKey(k){
   else if (k==='='){ if (kpNsxDone()) kpRender(); return; }
   kpRenderNsx(); kpRender();
 }
+/** cỡ phím tròn: to nhất có thể mà vẫn vừa màn hình (máy thấp thì phím nhỏ lại) */
+function kpSize(weigh){
+  const kp = document.querySelector('#kpWrap .kp'); if (!kp) return;
+  const H = window.innerHeight || 800, fixed = weigh ? 420 : 250;      // chiều cao phần ngoài lưới phím
+  const k = Math.max(52, Math.min(86, Math.floor((H - fixed - 4*10) / 5)));
+  kp.style.setProperty('--kpk', k+'px');
+  kp.style.setProperty('--kpgap', (k < 70 ? 8 : 12)+'px');
+  kp.style.setProperty('--kpex', (k < 70 ? 38 : 46)+'px');
+}
 function closeKeypad(){ $('kpWrap').innerHTML=''; KP=null; }
 function kpKey(k){
   if (!KP) return;
@@ -1153,14 +1181,16 @@ function kpKey(k){
 function kpRender(){
   const ex = $('kpEx'); if (!ex) return;
   ex.className = 'ex' + (KP.fresh ? ' fresh' : '');
-  ex.innerHTML = KP.expr ? esc(KP.expr) : '<span class="ph">0</span>';
+  ex.innerHTML = KP.expr ? esc(KP.expr)+(KP.fresh || KP.mode==='nsx' ? '' : '<span class="cur"></span>') : '<span class="ph">0</span>';
+  ex.scrollLeft = ex.scrollWidth;                         // luôn thấy số mới nhất; trượt sang trái để xem số cũ
   const v = parseQty(KP.expr.replace(/[+−×÷,]+$/,''));
   const u = KP.opt && KP.opt.unit != null ? KP.opt.unit : unitOf(KP.name);
   const pv = KP.mode==='nsx' ? parseNsx(KP.nb) : '';
   $('kpTot').textContent = KP.mode==='nsx' ? (pv===null ? 'Ngày chưa đúng' : pv ? 'NSX '+fmtDate(pv)+' · bấm =' : 'Gõ ngày SX: 0812 hoặc 8,12')
-    : (HAS_OP.test(KP.expr) && v!==null && !isNaN(v)) ? '= '+fmtNum(v)+' '+u
+    : (HAS_OP.test(KP.expr) && v!==null && !isNaN(v)) ? fmtNum(v)+' '+u
     : (KP.fresh ? 'Bấm số để nhập lại, hoặc bấm phép tính để tính tiếp'
     : (!KP.expr && KP.opt && KP.opt.allowEmpty ? 'Để trống + LƯU = chưa cân · 0 = không giao' : ''));
+  $('kpTot').className = 'tot' + ((KP.mode==='nsx' || !(HAS_OP.test(KP.expr) && v!==null && !isNaN(v))) && $('kpTot').textContent ? ' hint' : '');
   const df = $('kpDiff');
   if (df){
     const st = (v===null || isNaN(v)) ? null : diffState(v, KP.opt.ord);
@@ -1948,7 +1978,9 @@ async function orderImage(o){
   // cột: tên | đặt | thực | chênh (căn phải)
   const xD = W-P-400, xT = W-P-215, xC = W-P, nameW = xD - 150 - P - 24;
   const wrap = (t, font, maxW) => { g.font = font; const out = []; let cur = '';
-    String(t).split(' ').forEach(w => { const tr = cur ? cur+' '+w : w; if (g.measureText(tr).width <= maxW || !cur) cur = tr; else { out.push(cur); cur = w; } });
+    // tách theo dấu cách; phép tính dài (không có dấu cách) thì tách sau mỗi dấu + − × ÷
+    const toks = String(t).split(' ').flatMap((w, i) => { const p = w.split(/(?<=[+−×÷\-])/); if (i) p[0] = ' '+p[0]; return p; });
+    toks.forEach(w => { const tr = cur + w; if (g.measureText(tr).width <= maxW || !cur) cur = tr; else { out.push(cur); cur = w.replace(/^ /,''); } });
     if (cur) out.push(cur); return out; };
   const titleL = wrap(o.title, fnt(800, 46), W-2*P);
   const rows = o.lines.map(l => {
