@@ -1162,10 +1162,25 @@ function fastTap(el, fn){
     e.preventDefault(); last = Date.now();
     el.classList.add('pr'); clearTimeout(el._prT); el._prT = setTimeout(() => el.classList.remove('pr'), 110);
     fn();
+    if (!document.body.contains(el)) ghostGuard();     // phím vừa bấm đã biến mất (bàn phím đóng) → chặn cú bấm "ma"
   });
   el.addEventListener('click', e => { if (Date.now() - last < 800) { e.preventDefault(); return; } fn(); });   // bàn phím / máy không có pointer
   el.addEventListener('contextmenu', e => e.preventDefault());                                                // nhấn giữ không bật menu
 }
+/** Chặn cú bấm "ma": bàn phím đóng ngay lúc chạm xuống, khi nhấc tay điện thoại vẫn sinh thêm 1 cú bấm
+ *  vào thứ nằm dưới ngón tay (dòng món → mở lại bàn phím; nút ĐỦ của món khác → ghi nhầm). Bỏ qua mọi cú bấm
+ *  cho tới khi nhấc tay + 400 ms (tối đa 3 giây). */
+const GHOST = { on:false, until:0, t:null };
+function ghostGuard(){
+  GHOST.on = true; clearTimeout(GHOST.t);
+  GHOST.t = setTimeout(() => { GHOST.on = false; }, 3000);
+}
+['pointerup','pointercancel'].forEach(ev => document.addEventListener(ev, () => {
+  if (GHOST.on){ GHOST.on = false; clearTimeout(GHOST.t); GHOST.until = Date.now() + 400; }
+}, true));
+document.addEventListener('click', e => {
+  if (GHOST.on || Date.now() < GHOST.until){ e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }
+}, true);
 /** rung nhẹ khi bấm phím (Android) */
 function kpVibMs(){ const v = lsGet('kp_vib'); return v === '' ? UI.KP_VIBRATE_DEFAULT : (+v || 0); }
 function kpBuzz(ms){ try{ const t = ms == null ? kpVibMs() : ms; if (t && navigator.vibrate) navigator.vibrate(t); }catch(e){} }
