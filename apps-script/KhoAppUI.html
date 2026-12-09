@@ -589,6 +589,7 @@ async function processOutbox(){
         else if (op.op==='dtsave') await call('khoApi_saveDuTru', S.pin, op.payload);
         else if (op.op==='dtdel') await call('khoApi_deleteDuTru', S.pin, op.kind, op.key, op.user);
         else await call('khoApi_deletePhieu', S.pin, op.type, op.key, op.user);
+        if (op.op==='dtsave' || op.op==='dtdel') dtApplyToBase(op);   // giữ đơn/phiếu dự trữ trên máy tới khi tải lại (không bị “biến mất” giữa chừng)
         S.outbox = S.outbox.filter(o => o.qid !== op.qid); persistOutbox(); sentAny = true;
         S.net = 'ok';
       }catch(e){
@@ -668,7 +669,7 @@ function rerenderSafe(){
   else if (S.screen==='orders') showOrders();
   else if (S.screen==='dtstock') renderDtStock();
   else if (S.screen==='dtnhaplist') showDtNhapList();
-  else if (S.screen==='result') showOrderResult(S.resultKey);
+  else if (S.screen==='result'){ const st = $('resStat'); if (st) st.innerHTML = resStatus(S.resultKey); }   // chỉ đổi dòng trạng thái, không vẽ lại ảnh
   else if (S.form) renderItems();
   updateSyncPill();
 }
@@ -1352,6 +1353,19 @@ function buildDt(){
   S.dt = d;
   dtCompute(); buildDtIndex();
 }
+/** gửi xong 1 thao tác dự trữ → ghi luôn vào dữ liệu gốc trên máy (giống sheet), chờ lần tải lại kế tiếp */
+function dtApplyToBase(op){
+  if (!S.base) return;
+  const D = S.base.dutru || (S.base.dutru = {units:[], nhap:[], giao:[]});
+  D.nhap = D.nhap || []; D.giao = D.giao || [];
+  const drop = (arr, key) => { for (let i=arr.length-1;i>=0;i--) if (arr[i][0]===key) arr.splice(i,1); };
+  if (op.op==='dtdel'){ drop(op.kind==='NHAP' ? D.nhap : D.giao, op.key); return; }
+  const p = op.payload, arr = p.kind==='NHAP' ? D.nhap : D.giao;
+  drop(arr, p.id);
+  p.lines.forEach(l => arr.push(p.kind==='NHAP'
+    ? [p.id, p.date, p.unit, l.name, String(l.qty), l.unit||'', p.note||'', p.user]
+    : [p.id, p.date, p.unit, p.title||'', l.name, l.unit||'', toVN(String(l.ord)), l.act, l.nsx||'', p.user, p.note||'']));
+}
 function dtKeyTime(k){ return String(k||'').slice(2, 15); }   // yyMMdd-HHmmss (bỏ ký tự ngẫu nhiên; cùng giây thì nhập tính trước)
 function dtCompute(){
   const ev = [];
@@ -1992,16 +2006,20 @@ function saveBlob(blob, name){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+function resStatus(key){
+  const pend = S.dt.pend[key];
+  return pend ? (pend.err ? ' · <b style="color:var(--red)">lỗi gửi: '+esc(pend.err)+'</b>' : ' · <b style="color:#0d47a1">⏳ chờ gửi</b>') : ' · <b style="color:var(--ok)">✓ đã lưu sheet</b>';
+}
 function showOrderResult(key){
   const o = doneOrders().find(x => x.key===key);
   if (!o) return showOrders();
   S.screen='result'; S.resultKey = key; S.form = null;
   setHeader('Kết quả cân', true, true);
-  const pend = S.dt.pend[key], msg = orderMessage(o);
+  const msg = orderMessage(o);
   let blob = null;
   $('main').innerHTML = syncBanner()+
     '<p class="sum" style="margin:0 2px 8px"><b>'+esc(o.title)+'</b> · '+esc(o.unit)+' · giao '+fmtDate(o.date)+
-      (pend ? (pend.err ? ' · <b style="color:var(--red)">lỗi gửi: '+esc(pend.err)+'</b>' : ' · <b style="color:#0d47a1">⏳ chờ gửi</b>') : ' · <b style="color:var(--ok)">✓ đã lưu sheet</b>')+'</p>'+
+      '<span id="resStat">'+resStatus(key)+'</span></p>'+
     '<div id="resPic"><div class="card" style="padding:10px"><table class="res"><tr><th>Món</th><th>Đặt</th><th>Thực</th><th>Chênh</th></tr>'+
       o.lines.map(l => { const v = parseQty(l.act) || 0, st = diffState(v, l.ord);
         return '<tr><td>'+esc(l.name)+(l.nsx?'<div class="muted">NSX '+dd(l.nsx)+'</div>':'')+'</td><td>'+fmtNum(l.ord)+'</td><td>'+fmtNum(v)+'</td><td class="'+st.cls+'">'+

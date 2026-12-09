@@ -206,7 +206,11 @@ function fakeFetch(url, opt){
   ok(/Chân giò đông lạnh: 198,8 kg \(98,2\+9,1\+91,5\) \(thiếu 1,2\) · NSX /.test(msg) && /Cá khô: KHÔNG GIAO/.test(msg) && /Chả lụa: 250 kg ✓/.test(msg), 'Tin nhắn kế toán: số thực, phép cộng, thiếu bao nhiêu, NSX');
   ok(dtStock('BLP','Chả lụa') === 0 && dtOld('BLP','Chả lụa') === 100 && Math.abs(dtStock('BLP','Chân giò đông lạnh')) < 1e-9 && Math.abs(dtOld('BLP','Chân giò đông lạnh') - 98.8) < 1e-9,
     'Trừ dự trữ theo số thực, KHÔNG ÂM: Chả lụa 150−250 → 0 (lấy 100 từ hàng cũ chưa đếm)');
+  // chặn tải lại để mô phỏng lúc vừa gửi xong mà dữ liệu từ server chưa về
+  const rb = server.khoApi_bootstrap; let slow = true; server.khoApi_bootstrap = function(){ if (slow) throw new Error('TIMEOUT'); return rb(); };
   NET = true; w.dispatchEvent(new w.Event('online')); await sleep(250);
+  ok(S().screen === 'result' && /đã lưu sheet/.test(d.getElementById('resStat').textContent), 'Gửi xong khi đang xem kết quả: VẪN ở màn kết quả, chuyển “✓ đã lưu sheet” (không tự nhảy về Giao đơn)');
+  slow = false; server.khoApi_bootstrap = rb;
   ok(fixture.dutru.giao.length === 4 && JSON.parse(w.localStorage.getItem('khoapp_outbox')).length === 0, 'Có mạng: đơn đã ghi lên sheet Giao đơn');
   await w.refreshBase(); await sleep(20);
   ok(dtStock('BLP','Chả lụa') === 0 && dtOld('BLP','Chả lụa') === 100, 'Tải lại từ server: tồn dự trữ vẫn đúng');

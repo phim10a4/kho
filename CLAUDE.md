@@ -70,6 +70,7 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 12. Font **Be Vietnam Pro** từ Google Fonts; mất mạng thì dùng font máy (sw.js có cache font).
 13. Màu thương hiệu: `--brand:#43933c`, `--brand-d:#2f6b33`, `--brand-l:#5dac43`, nền `#f3f7f2`. Phiếu nhập = xanh, phiếu xuất = cam. **Hàng dự trữ = tím** (`--dt:#6a3fb5`, `--dt-d:#4b2a86`).
 14. **Hàng dự trữ tách hẳn kho chung** (Hoàng chốt 12/2026): không ghi Nhập kho/Xuất kho, không cộng vào Tồn kho. Tồn dự trữ do **điện thoại tự tính** (`dtCompute`): cộng nhập, trừ SL **thực** giao, theo thứ tự ngày rồi mã; **không bao giờ âm** – giao quá thì về 0, phần vượt cộng vào "đã lấy từ hàng cũ chưa đếm" (`old`). Tính **theo tên hàng + đơn vị**, tên không cần có trong danh mục Tồn Kho. Hàng sơ chế ngay hôm giao cũng coi là hàng dự trữ (không trừ kho chung). Món giao thiếu **không theo dõi nợ** (kế toán tự lên đơn bù).
+16. Gửi xong thao tác dự trữ → `dtApplyToBase` ghi ngay vào `S.base.dutru` trên máy (chờ tải lại). Thiếu bước này thì đơn vừa gửi "biến mất" tạm thời và màn Kết quả từng tự nhảy về Giao đơn (sửa web v8). Màn Kết quả khi đồng bộ chỉ cập nhật dòng trạng thái (`resStat`), không vẽ lại ảnh.
 15. Đơn **đang cân chỉ nằm trên điện thoại** (localStorage `khoapp_orders`, nháp tạo đơn `khoapp_order_draft`) – đổi máy giữa chừng là mất đơn đang cân. Bấm XONG ĐƠN mới gửi (`dtsave`, sửa đơn đã lưu gửi `replace:true` cùng mã).
 
 ## 7. Tính năng hiện có (bản web v3 / Apps Script – xem lịch sử deploy)
@@ -110,7 +111,7 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 - `cd tests && npm i && node sim.js` – giả lập app trong jsdom với server giả (mất mạng, gửi lại, bàn phím, chống trùng, thêm món mới).
 - `node ocr_test.js` – chạy khối đọc ảnh trên ảnh thật trong `tests/ocr_images/` (**gitignore – dữ liệu khách, không đưa lên repo**; đổi máy thì chép ảnh vào lại). Đạt khi tổng khớp TỔNG CỘNG. 12/2026: 3/3 ảnh đạt.
 - `node server_sim.js` – chạy thật `apps-script/KhoApp.gs` trên Google Sheet giả (chèn món vào cuối nhóm, không trùng, lưu phiếu kèm món mới, nhập dự trữ / giao đơn).
-- 09/12/2026: sim.js 87 kiểm tra, server_sim.js 33 kiểm tra – tất cả đạt.
+- 09/12/2026: sim.js 88 kiểm tra, server_sim.js 33 kiểm tra – tất cả đạt.
 - Xem giao diện không cần mạng: chép `index.html` ra thư mục nháp, chèn script giả `fetch` (trả dữ liệu mẫu) và đổi `API_URL` sang địa chỉ không tồn tại, chụp bằng Edge headless cửa sổ **560px** (390px bị cắt mép phải – lỗi của headless, không phải lỗi app). **Cẩn thận: nếu script giả lỗi, trang sẽ gọi server thật.**
 - **Thứ tự phát hành khi đổi cả server lẫn web: `clasp push` + `clasp deploy` TRƯỚC, rồi mới `git push` web** (web mới + server cũ → phiếu lỗi).
 - `clasp push` báo "User has not enabled the Apps Script API" → Hoàng bật lại ở https://script.google.com/home/usersettings (đã gặp 01/12/2026 dù trước đó clone được).
