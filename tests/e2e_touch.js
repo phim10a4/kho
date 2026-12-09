@@ -9,7 +9,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'),'utf8');
 // ---- máy chủ giả có lưu dữ liệu ----
 const DB = { ghep:[], phieu:[], dt:{units:['BLP','LĐ 146','LĐ 955'], nhap:[], giao:[]} };
 const fx = () => ({ settings:{users:['Hoàng','Lan'],reasons:['Giao khách'],needPin:false,title:'KHO PHÚC XUÂN',dtUsers:['Hoàng']},
-  items:[['Cá thu','kg','CÁ'],['Chả lụa','kg','CHẾ BIẾN SẴN'],['Xúc xích gà','kg','CHẾ BIẾN SẴN'],['Gà BLP','kg','BLP'],['Vịt BLP','kg','BLP'],['Đùi bò BLP','kg','BLP'],['Chả lụa BLP','kg','BLP'],['Bò BLP','kg','BLP']],
+  items:[['Cá thu','kg','CÁ'],['Chả lụa','kg','CHẾ BIẾN SẴN'],['Xúc xích gà','kg','CHẾ BIẾN SẴN'],['Gà BLP','kg','BLP'],['Vịt BLP','kg','BLP'],['Đùi bò BLP','kg','BLP'],['Chả lụa BLP','kg','BLP'],['Bò BLP','kg','BLP'],['Dê nguyên con BLP','con','BLP']],
   stock:{'Chả lụa':{'KHO ĐÔNG':38}}, recent: DB.phieu.map(x => x), khos:['KHO KHÔ','KHO ĐÔNG','KHO 19'], ghep: DB.ghep.map(r => r.slice()), dutru: JSON.parse(JSON.stringify(DB.dt)) });
 const CALLS = [];
 const api = {
@@ -21,7 +21,7 @@ const api = {
   khoApi_saveDuTru: (pin, p) => { const arr = p.kind==='NHAP' ? DB.dt.nhap : DB.dt.giao;
     for (let i=arr.length-1;i>=0;i--) if (arr[i][0]===p.id) arr.splice(i,1);
     p.lines.forEach(l => arr.push(p.kind==='NHAP' ? [p.id,p.date,p.unit,l.name,String(l.qty),l.unit||'',p.note||'',p.user]
-      : [p.id,p.date,p.unit,p.title||'',l.name,l.unit||'',String(l.ord).replace('.',','),l.act,l.nsx||'',p.user,p.note||'']));
+      : [p.id,p.date,p.unit,p.title||'',l.name,l.unit||'',String(l.ord).replace('.',','),l.act,l.nsx||'',p.user,p.note||'',l.ordUnit||'']));
     CALLS.push(['dtsave', p.kind, p.lines.length]); return {ok:true}; },
   khoApi_saveNameMap: (pin, user, list) => { CALLS.push(['ghep', list.length]);
     list.forEach(e => { const i = DB.ghep.findIndex(r => r[0]===e.unit && r[1]===e.raw); if (i>=0) DB.ghep[i][2] = e.name; else DB.ghep.push([e.unit, e.raw, e.name]); }); return {ok:true, saved:list.length}; },
@@ -162,6 +162,37 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
   await p.waitForTimeout(1500);
   ok(await screen()==='result' && !!(await p.$('#resImg')), 'Có ảnh kết quả');
   ok(/Tổng đặt 280 kg · tổng thực 245 kg/.test(await p.textContent('#resMsg')), 'Tin nhắn có dòng tổng');
+
+  // ===== ĐẶT THEO CON, GIAO THEO KG + SỬA NGÀY =====
+  const deId = await ev(() => { const id = newDtId('GD'); putOrder({id, unit:'BLP', date:'2026-12-09', title:'ĐƠN DÊ', created:Date.now(),
+    lines:[{name:'Dê nguyên con BLP', unit:'con', ord:1, act:'', nsx:''}, {name:'Vịt BLP', unit:'kg', ord:10, act:'', nsx:''}]}); showWeigh(id); return id; });
+  await p.waitForTimeout(300);
+  ok(!!(await p.$('[data-au="0"]')) && !(await p.$('[data-au="1"]')), 'Món đặt theo con có nút "⇄ giao theo kg"; món kg thì không');
+  await tap('[data-au="0"]', {wait:500});
+  ok(await ev(() => !!KP), 'Bấm "giao theo kg" → mở bàn phím cân luôn');
+  await keys('35'); await tap('#kpOk', {wait:700});
+  const deL = await p.evaluate(id => getOrder(id).lines[0], deId);
+  ok(deL.au==='kg' && deL.act==='35', 'Dê: đặt 1 con, cân 35 → lưu 35 kg');
+  ok(/35 kg/.test(await p.textContent('[data-w="0"]')) && /giao theo kg/.test(await p.textContent('[data-w="0"]')), 'Dòng dê hiện "35 kg · giao theo kg"');
+  await tap('[data-du="1"]', {wait:400});
+  ok(/45 kg/.test(await p.textContent('#wTot')) && /1 con \+ 10 kg/.test(await p.textContent('#wTot')), 'Tổng đã cân 45 kg, đặt 1 con + 10 kg');
+  if (process.env.SHOT4) await p.screenshot({path: process.env.SHOT4});
+  await tap('#wEdit', {wait:400});
+  ok(!!(await p.$('#ehDate')), 'Bấm "✎ sửa ngày, tên đơn" → mở hộp sửa');
+  await p.fill('#ehDate', '2026-12-11'); await p.fill('#ehTitle', 'ĐƠN DÊ SỬA');
+  if (process.env.SHOT4) await p.screenshot({path: process.env.SHOT4.replace('.png','_b.png')});
+  await tap('#ehOk', {wait:400});
+  ok(await p.evaluate(id => getOrder(id).date, deId)==='2026-12-11' && /11\/12\/2026/.test(await p.textContent('.whead')), 'Sửa ngày giao → 11/12/2026, không cần tạo lại đơn');
+  await tap('#saveBtn', {wait:500}); if (await p.$('#cYes')) await tap('#cYes', {wait:1500});
+  ok(await screen()==='result', 'XONG ĐƠN dê → màn kết quả');
+  const deRow = DB.dt.giao.find(r => r[4]==='Dê nguyên con BLP');
+  ok(deRow && deRow[5]==='kg' && deRow[11]==='con' && deRow[1]==='2026-12-11', 'Gửi lên: ĐVT giao kg, ĐVT đặt con, ngày mới');
+  ok(/35 kg \(đặt 1 con\)/.test(await p.textContent('#resMsg')), 'Tin nhắn: "Dê…: 35 kg (đặt 1 con)"');
+  await p.waitForTimeout(1200);
+  if (process.env.SHOT4) { const im = await p.$('#resImg'); if (im) await im.screenshot({path: process.env.SHOT4.replace('.png','_img.png')}); }
+  await ev(() => { const o = doneOrders().find(x => x.title==='ĐƠN DÊ SỬA'); editDoneOrder(o); });
+  ok(await ev(() => { const l = getOrder(S.orderId).lines.find(x => x.name==='Dê nguyên con BLP'); return l.unit==='con' && l.au==='kg' && l.act==='35'; }), 'Sửa lại đơn đã lưu: dê vẫn đặt con, giao kg');
+  await ev(() => { setOrders(getOrders().filter(x => x.id !== S.orderId)); });
 
   // ===== XUẤT DỰ TRỮ, TỒN DỰ TRỮ, PHIẾU DT, CÀI ĐẶT =====
   await ev(() => showHome()); await p.waitForTimeout(200);

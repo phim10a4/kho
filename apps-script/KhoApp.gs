@@ -41,7 +41,8 @@ const KHO_CONFIG = {
 
   // ---- HÀNG DỰ TRỮ (BLP, Lữ đoàn…): tách hẳn, KHÔNG cộng vào tồn kho chung ----
   DT_SHEET_NHAP: 'Nhập dự trữ',  // A mã phiếu, B ngày, C đơn vị, D tên hàng, E SL, F ĐVT, G ghi chú, H người
-  DT_SHEET_GIAO: 'Giao đơn',     // A mã đơn, B ngày giao, C đơn vị, D tên đơn, E tên hàng, F ĐVT, G SL đặt, H SL thực, I chênh, J NSX, K người, L ghi chú
+  DT_SHEET_GIAO: 'Giao đơn',     // A mã đơn, B ngày giao, C đơn vị, D tên đơn, E tên hàng, F ĐVT (giao), G SL đặt, H SL thực, I chênh, J NSX, K người, L ghi chú,
+                                 // M ĐVT đặt – chỉ ghi khi khác F (vd đặt 1 con dê, giao 35 kg → F kg, G 1, H 35, I trống, M con)
   DT_DEFAULT_UNITS: ['BLP', 'LĐ 146', 'LĐ 955'],   // danh sách đơn vị (sửa ở CAI_DAT cột E)
   DT_DEFAULT_VIEWERS: ['Hoàng'],                    // ai được thấy / dùng hàng dự trữ (sửa ở CAI_DAT cột F)
   SHEET_GHEP: 'GHEP_TEN',        // app NHỚ ghép tên trên đơn → tên có sẵn: A đơn vị, B tên trên đơn, C tên ghép, D người, E cập nhật
@@ -247,7 +248,7 @@ function khoApi_itemHistory(pin, name) {
  */
 const KHO_DT_HEAD = {
   NHAP: ['Mã phiếu', 'Ngày', 'Đơn vị', 'Tên hàng', 'Số lượng', 'ĐVT', 'Ghi chú', 'Người ghi'],
-  GIAO: ['Mã đơn', 'Ngày giao', 'Đơn vị', 'Tên đơn', 'Tên hàng', 'ĐVT', 'SL đặt', 'SL thực', 'Chênh (thực − đặt)', 'Ngày SX', 'Người cân', 'Ghi chú']
+  GIAO: ['Mã đơn', 'Ngày giao', 'Đơn vị', 'Tên đơn', 'Tên hàng', 'ĐVT', 'SL đặt', 'SL thực', 'Chênh (thực − đặt)', 'Ngày SX', 'Người cân', 'Ghi chú', 'ĐVT đặt (nếu khác ĐVT giao)']
 };
 
 function kho_dtSheet_(ss, kind, create) {
@@ -286,13 +287,13 @@ function kho_dtRead_(ss, units) {
     out.nhap.push([keyOf(r[0]), kho_dtDateStr_(r[1]), String(r[2]).trim(), String(r[3]).trim(),
       kho_qtyText_(x.f, r[4]), String(r[5] || ''), String(r[6] || ''), String(r[7] || '')]);
   });
-  // [mã, ngày giao, đơn vị, tên đơn, tên hàng, ĐVT, SL đặt, SL thực, NSX, người, ghi chú]
-  read('GIAO', 12, 8).forEach(x => {
+  // [mã, ngày giao, đơn vị, tên đơn, tên hàng, ĐVT giao, SL đặt, SL thực, NSX, người, ghi chú, ĐVT đặt (nếu khác)]
+  read('GIAO', 13, 8).forEach(x => {
     const r = x.r;
     if (!String(r[4]).trim()) return;
     out.giao.push([keyOf(r[0]), kho_dtDateStr_(r[1]), String(r[2]).trim(), String(r[3] || ''), String(r[4]).trim(),
       String(r[5] || ''), String(r[6]).replace('.', ','), r[7] === '' ? '' : kho_qtyText_(x.f, r[7]),
-      kho_dtDateStr_(r[9]), String(r[10] || ''), String(r[11] || '')]);
+      kho_dtDateStr_(r[9]), String(r[10] || ''), String(r[11] || ''), kho_cleanName_(r[12])]);
   });
   return out;
 }
@@ -355,7 +356,8 @@ function khoApi_saveDuTru(pin, p) {
       if (actRaw !== '' && (q === null || q.value < 0)) { errors.push('Dòng ' + (i + 1) + ': số thực không hợp lệ'); return; }
       const nsx = ln.nsx ? kho_dtDate_(ln.nsx) : '';
       if (nsx === null) { errors.push('Dòng ' + (i + 1) + ': ngày sản xuất không hợp lệ'); return; }
-      rows.push({ name: name, dvt: dvt, ord: ord, q: q, nsx: nsx });
+      const ou = kho_cleanName_(ln.ordUnit);
+      rows.push({ name: name, dvt: dvt, ord: ord, q: q, nsx: nsx, ou: ou && ou !== dvt ? ou : '' });
     }
   });
   if (errors.length) kho_fail_(errors.join('\n'));
@@ -375,13 +377,15 @@ function khoApi_saveDuTru(pin, p) {
       const id = p.id + '.' + String(i + 1).padStart(2, '0');
       if (kind === 'NHAP') return [id, dateObj, unit, r.name, r.q.formula || r.q.value, r.dvt, note, p.user];
       const act = r.q ? (r.q.formula || r.q.value) : '';
-      const diff = r.q ? Math.round((r.q.value - r.ord) * 1000) / 1000 : '';
-      return [id, dateObj, unit, String(p.title || ''), r.name, r.dvt, r.ord, act, diff, r.nsx, p.user, note];
+      const diff = r.q && !r.ou ? Math.round((r.q.value - r.ord) * 1000) / 1000 : '';
+      return [id, dateObj, unit, String(p.title || ''), r.name, r.dvt, r.ord, act, diff, r.nsx, p.user, note, r.ou];
     });
     if (start + data.length - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), start + data.length - sh.getMaxRows() + 20);
     sh.getRange(start, 1, data.length, data[0].length).setValues(data);
     sh.getRange(start, 2, data.length, 1).setNumberFormat('dd/MM/yyyy');
     if (kind === 'GIAO') sh.getRange(start, 10, data.length, 1).setNumberFormat('dd/MM/yyyy');
+    if (kind === 'GIAO' && !String(sh.getRange(1, 13).getValue() || '').trim())   // sheet tạo trước v20: thêm tiêu đề cột M
+      sh.getRange(1, 13).setValue(KHO_DT_HEAD.GIAO[12]).setFontWeight('bold').setBackground('#6a3fb5').setFontColor('#ffffff');
     SpreadsheetApp.flush();
     kho_log_(old.length ? 'SỬA' : 'TẠO', kind === 'NHAP' ? 'NHẬP DỰ TRỮ' : 'GIAO ĐƠN', p.id, p.user, {
       text: 'Ngày ' + p.date + ' | ' + unit + (p.title ? ' | ' + p.title : '') + (note ? ' | ' + note : ''),

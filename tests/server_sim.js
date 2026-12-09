@@ -171,6 +171,22 @@ err = ''; try { G.khoApi_deleteDuTru('', 'NHAP', 'DN261208-090000AB12', 'Lan'); 
 ok(/không có quyền/.test(err) && sheetBy('Nhập dự trữ').getLastRow() === 3, 'Người khác không xoá được phiếu dự trữ');
 ok(log.cells.some(r => r[3] && r[3].v === 'GIAO ĐƠN') && log.cells.some(r => r[3] && r[3].v === 'NHẬP DỰ TRỮ'), 'LICH_SU_APP ghi thao tác dự trữ');
 
+// ---- ĐẶT THEO CON, GIAO THEO KG (cột M) + SỬA NGÀY ĐƠN ĐÃ LƯU ----
+const de = { kind: 'GIAO', id: 'GD261209-100000DE01', date: '2026-12-09', unit: 'BLP', user: 'Hoàng', title: 'ĐƠN BLP DÊ',
+  lines: [{ name: 'Dê nguyên con BLP', unit: 'kg', ordUnit: 'con', ord: 1, act: '35,5', nsx: '' }, { name: 'Vịt BLP', unit: 'kg', ordUnit: '', ord: 10, act: '10', nsx: '' }] };
+rs = G.khoApi_saveDuTru('', de);
+const deRow = sg.cells.find(r => r[0] && String(r[0].v).startsWith('GD261209-100000DE01.01'));
+ok(rs.ok && deRow[5].v === 'kg' && deRow[6].v === 1 && deRow[7].v === 35.5 && deRow[8].v === '' && deRow[12].v === 'con', 'Dê: F=kg, G=1 (đặt), H=35,5, Chênh trống, M=con');
+ok(sg.cells[0][12] && sg.cells[0][12].v === 'ĐVT đặt (nếu khác ĐVT giao)', 'Sheet Giao đơn cũ: tự thêm tiêu đề cột M');
+const vitRow = sg.cells.find(r => r[0] && String(r[0].v) === 'GD261209-100000DE01.02');
+ok(vitRow[12].v === '' && vitRow[8].v === 0, 'Món cùng đơn vị: cột M trống, Chênh bình thường');
+boot = G.khoApi_bootstrap('');
+const bde = boot.dutru.giao.find(r => r[4] === 'Dê nguyên con BLP');
+ok(bde && bde[5] === 'kg' && bde[11] === 'con' && bde[7] === '35,5', 'Đọc lại: ĐVT giao kg, ĐVT đặt con');
+de.replace = true; de.date = '2026-12-10';
+rs = G.khoApi_saveDuTru('', de);
+ok(G.khoApi_bootstrap('').dutru.giao.filter(r => r[0] === 'GD261209-100000DE01').every(r => r[1] === '2026-12-10'), 'Sửa ngày đơn đã lưu (replace cùng mã) → ngày mới');
+
 // ---- NHỚ GHÉP TÊN (GHEP_TEN) ----
 ok(G.khoApi_bootstrap('').ghep.length === 0, 'Chưa có sheet GHEP_TEN → bootstrap trả ghep rỗng');
 rs = G.khoApi_saveNameMap('', 'Hoàng', [{ unit: 'BLP', raw: 'Gà loại I CĐ', name: 'Gà BLP' }, { unit: 'BLP', raw: 'Vịt CĐ', name: 'Vịt BLP' }]);

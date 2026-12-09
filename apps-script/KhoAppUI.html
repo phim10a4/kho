@@ -162,6 +162,8 @@
   .inst{font-size:15px;line-height:1.5;background:#fff8e1;border-radius:10px;padding:10px 12px;margin:6px 0 0}
   .inst.ok{background:#e8f5e9}
   .modal .fxn{font-size:18px;text-align:left}
+  .wl .rnbtn.au.on{background:#e3f2fd;border-color:#90caf9;color:#0d47a1}
+  .whead .rnbtn{display:inline-block;margin:0 0 0 6px;padding:3px 10px;border:1px solid #cdbfe6;border-radius:999px;background:#f6f2fc;color:var(--dt-d);font:inherit;font-size:13px;font-weight:600}
   .wl .rnbtn{display:table;margin-top:5px;padding:3px 10px;border:1px solid #cdbfe6;border-radius:999px;background:#f6f2fc;color:var(--dt-d);font:inherit;font-size:13px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .foot .ver{display:inline-block;margin-top:4px;font-size:13px;opacity:.85}
   .foot a{color:#455a64}
@@ -344,7 +346,7 @@
 <script>
 /* =================== CONFIG (giao diện) =================== */
 /* Số phiên bản hiện ở trang chủ + ⚙️ cài đặt. MỖI LẦN PHÁT HÀNH: tăng số này VÀ VERSION trong sw.js (phải khớp, test kiểm). */
-const APP_VERSION = 'v19';
+const APP_VERSION = 'v20';
 const UI = {
   LS_PREFIX: 'khoapp_',       // tiền tố lưu trên máy
   RETRY_SEC: 20,              // mất mạng: thử gửi lại sau mỗi 20 giây
@@ -357,6 +359,7 @@ const UI = {
   NSX_RECENT: 2,              // màn cân: số nút "ngày SX đã dùng trong đơn" hiện sẵn
   FIX_NEAR: 6,                // Tạo đơn → bấm vào món: số tên gần giống gợi ý sẵn
   FIX_MAX: 30,                // Tạo đơn → bấm vào món: số kết quả tối đa khi gõ tìm
+  ALT_UNIT: 'kg',             // màn cân: món đặt theo con/thùng… có nút "giao theo kg" (đặt 1 con, giao cân 35 kg)
   // bàn phím: rung khi bấm. Web chỉ chỉnh được ĐỘ DÀI rung (ms) – rung càng dài cảm giác càng mạnh. iPhone không rung được.
   // Mỗi máy tự chọn mức trong "⚙️ cài đặt" ở trang chủ; máy chưa chọn thì dùng KP_VIBRATE_DEFAULT.
   KP_VIBRATE_LEVELS: [['Tắt',0],['Nhẹ',15],['Vừa',30],['Mạnh',50],['Rất mạnh',80]],
@@ -1080,7 +1083,7 @@ function openKeypad(name, init, onOk, opt){
   KP.pos = KP.expr.length;                                  // vị trí con trỏ trong phép tính
   const ton = !opt && f && f.kho ? tonForForm(name) : null;
   const sub = opt ? opt.sub : 'Đơn vị: '+esc(unitOf(name)||'?')+(ton!==null?' · '+(isDtType(f.type)?'Dự trữ ':'Tồn ')+esc(f.kho)+': '+fmtNum(ton):'');
-  const weigh = opt && opt.ord != null;
+  const weigh = !!(opt && (opt.weigh || opt.ord != null)), hasOrd = !!(opt && opt.ord != null);   // giao khác đơn vị: cân nhưng không có nút ĐỦ
   $('kpWrap').innerHTML =
     '<div class="kp-bg" id="kpBg"><div class="kp">'+
       '<div class="hd"><div class="nm">'+esc(name)+'<span class="muted">'+sub+'</span></div>'+
@@ -1090,7 +1093,7 @@ function openKeypad(name, init, onOk, opt){
       (weigh ? '<div class="diff" id="kpDiff"></div>' : '')+
       '<div class="msg" id="kpMsg"></div>'+
       '<div class="grid">'+KP_KEYS.map(k => '<button class="'+k[1]+'" data-k="'+k[0]+'" aria-label="'+k[0]+'">'+(KP_ICON[k[0]]||k[0])+'</button>').join('')+'</div>'+
-      (weigh ? '<div class="acts2"><button class="du" id="kpDu">ĐỦ ('+fmtNum(opt.ord)+')</button><button class="ok" id="kpOk">LƯU SỐ NÀY</button></div>'
+      (weigh ? '<div class="acts2">'+(hasOrd ? '<button class="du" id="kpDu">ĐỦ ('+fmtNum(opt.ord)+')</button>' : '')+'<button class="ok" id="kpOk">LƯU SỐ NÀY</button></div>'
              : '<div class="hint">Bấm <b>=</b> để xong</div>')+
     '</div></div>';
   kpSize(weigh);
@@ -1098,7 +1101,7 @@ function openKeypad(name, init, onOk, opt){
   $('kpEx').addEventListener('click', kpTapExpr);
   $('kpBg').addEventListener('click', e => { if (e.target.id==='kpBg') closeKeypad(); });
   if (weigh){
-    fastTap($('kpDu'), () => { kpBuzz(); if (KP.mode==='nsx' && !kpNsxDone()) return; KP.expr = toVN(String(opt.ord)); KP.fresh = false; kpKey('='); });
+    if (hasOrd) fastTap($('kpDu'), () => { kpBuzz(); if (KP.mode==='nsx' && !kpNsxDone()) return; KP.expr = toVN(String(opt.ord)); KP.fresh = false; kpKey('='); });
     fastTap($('kpOk'), () => { kpBuzz(); if (KP.mode==='nsx' && !kpNsxDone()) return; kpKey('='); });
     $('kpDisp').addEventListener('click', () => { if (KP.mode==='nsx' && kpNsxDone()) kpRender(); });
     kpRenderNsx();
@@ -1334,7 +1337,7 @@ function kpRender(){
   $('kpTot').className = 'tot' + ((KP.mode==='nsx' || !(HAS_OP.test(KP.expr) && v!==null && !isNaN(v))) && $('kpTot').textContent ? ' hint' : '');
   const df = $('kpDiff');
   if (df){
-    const st = (v===null || isNaN(v)) ? null : diffState(v, KP.opt.ord);
+    const st = (v===null || isNaN(v) || KP.opt.ord == null) ? null : diffState(v, KP.opt.ord);
     df.className = 'diff ' + (st ? st.cls : '');
     df.textContent = st ? st.text + (st.cls==='ok' ? '' : ' '+u) : '';
   }
@@ -1518,7 +1521,7 @@ function buildDt(){
     drop(arr, p.id);
     p.lines.forEach(l => arr.push(p.kind==='NHAP'
       ? [p.id, p.date, p.unit, l.name, String(l.qty), l.unit||'', p.note||'', p.user]
-      : [p.id, p.date, p.unit, p.title||'', l.name, l.unit||'', toVN(String(l.ord)), l.act, l.nsx||'', p.user, p.note||'']));
+      : [p.id, p.date, p.unit, p.title||'', l.name, l.unit||'', toVN(String(l.ord)), l.act, l.nsx||'', p.user, p.note||'', l.ordUnit||'']));
     d.pend[p.id] = op.err ? {err:op.err, qid:op.qid} : {qid:op.qid};
   });
   S.dt = d;
@@ -1535,7 +1538,7 @@ function dtApplyToBase(op){
   drop(arr, p.id);
   p.lines.forEach(l => arr.push(p.kind==='NHAP'
     ? [p.id, p.date, p.unit, l.name, String(l.qty), l.unit||'', p.note||'', p.user]
-    : [p.id, p.date, p.unit, p.title||'', l.name, l.unit||'', toVN(String(l.ord)), l.act, l.nsx||'', p.user, p.note||'']));
+    : [p.id, p.date, p.unit, p.title||'', l.name, l.unit||'', toVN(String(l.ord)), l.act, l.nsx||'', p.user, p.note||'', l.ordUnit||'']));
 }
 function dtKeyTime(k){ return String(k||'').slice(2, 15); }   // yyMMdd-HHmmss (bỏ ký tự ngẫu nhiên; cùng giây thì nhập tính trước)
 function dtCompute(){
@@ -1580,6 +1583,14 @@ function diffState(act, ord){
   return d < 0 ? {cls:'lack', d, text:'thiếu '+fmtNum(-d)} : {cls:'over', d, text:'dư '+fmtNum(d)};
 }
 function dd(s){ return s ? s.slice(8)+'/'+s.slice(5,7) : ''; }
+/** đơn vị GIAO khác đơn vị ĐẶT (vd đặt 1 con dê, giao cân 35 kg) → trả đơn vị giao, không thì '' */
+function lineAU(l){ return l && l.au && l.au !== l.unit ? l.au : ''; }
+/** trạng thái 1 món: {v, cls, d, text}. Giao khác đơn vị: có giao = đủ (không so được), 0 = không giao */
+function lineSt(l){
+  const v = parseQty(l.act) || 0;
+  if (lineAU(l)) return v === 0 ? {v, cls:'lack', d:-(+l.ord||0), text:'không giao', conv:true} : {v, cls:'ok', d:0, text:'✓ giao theo '+l.au, conv:true};
+  return Object.assign({v}, diffState(v, l.ord));
+}
 
 /* ---------- Nhập dự trữ (dùng chung màn phiếu, type 'DTN') ---------- */
 function openDtNewName(q){
@@ -1706,22 +1717,22 @@ function doneOrders(){
   const g = {};
   S.dt.giao.forEach(r => {
     const o = g[r[0]] || (g[r[0]] = {key:r[0], date:r[1], unit:r[2], title:r[3], user:r[9], note:r[10]||'', lines:[]});
-    o.lines.push({name:r[4], unit:r[5], ord:numVN(r[6]) || Number(String(r[6]).replace(',','.')) || 0, act:r[7], nsx:r[8]});
+    o.lines.push({name:r[4], unit:r[11] || r[5], au: r[11] ? r[5] : '', ord:numVN(r[6]) || Number(String(r[6]).replace(',','.')) || 0, act:r[7], nsx:r[8]});
   });
   return Object.values(g).sort((a,b) => a.date<b.date ? 1 : a.date>b.date ? -1 : (dtKeyTime(a.key)<dtKeyTime(b.key) ? 1 : -1));
 }
 /** Tổng đã cân (số thực) và tổng đặt, gom theo đơn vị tính – vd "1.234,5 kg + 20 con" */
 function orderTotals(lines, all){
   const act = {}, ord = {};
-  lines.forEach(l => { const u = l.unit || '', done = l.act!=='' && l.act!=null;
-    if (done){ const v = parseQty(l.act); act[u] = (act[u]||0) + (isNaN(v) ? 0 : (v||0)); }
+  lines.forEach(l => { const u = l.unit || '', au = lineAU(l) || u, done = l.act!=='' && l.act!=null;
+    if (done){ const v = parseQty(l.act); act[au] = (act[au]||0) + (isNaN(v) ? 0 : (v||0)); }
     if (done || all) ord[u] = (ord[u]||0) + (+l.ord || 0); });
   const fmt = o => Object.keys(o).map(u => fmtNum(o[u])+(u?' '+u:'')).join(' + ');
   return { act: fmt(act) || '0', ord: fmt(ord) || '0', ordAll: fmt((() => { const x = {}; lines.forEach(l => { const u = l.unit||''; x[u] = (x[u]||0) + (+l.ord||0); }); return x; })()) };
 }
 function orderCounts(lines){
   const c = {ok:0, lack:0, over:0, todo:0};
-  lines.forEach(l => { if (l.act==='' || l.act==null) { c.todo++; return; } const v = parseQty(l.act); c[diffState(isNaN(v)?0:(v||0), l.ord).cls]++; });
+  lines.forEach(l => { if (l.act==='' || l.act==null) { c.todo++; return; } c[lineSt(l).cls]++; });
   return c;
 }
 function showOrders(){
@@ -2123,27 +2134,52 @@ function renderWeigh(){
   const o = getOrder(S.orderId); if (!o) return;
   const c = orderCounts(o.lines);
   $('main').innerHTML = syncBanner()+
-    '<p class="muted" style="margin:0 2px 8px">'+esc(o.unit)+' · giao '+fmtDate(o.date)+(o.edit?' · <b style="color:var(--over)">đang sửa đơn đã lưu</b>':'')+'</p>'+
+    '<p class="muted whead" style="margin:0 2px 8px">'+esc(o.unit)+' · giao <b>'+fmtDate(o.date)+'</b>'+(o.edit?' · <b style="color:var(--over)">đang sửa đơn đã lưu</b>':'')+
+      ' <button class="rnbtn" id="wEdit">✎ sửa ngày, tên đơn</button></p>'+
     '<div class="wsum"><div><b style="color:var(--ok)">'+c.ok+'</b>đủ</div><div><b style="color:var(--lack)">'+c.lack+'</b>thiếu</div>'+
       '<div><b style="color:var(--over)">'+c.over+'</b>dư</div><div><b style="color:#8a7aa6">'+c.todo+'</b>chưa cân</div></div>'+
     (() => { const t = orderTotals(o.lines); return '<div class="wtot" id="wTot"><div class="l">TỔNG<br>ĐÃ CÂN</div><div class="v">'+esc(t.act)+
       '<small>đặt cả đơn '+esc(t.ordAll)+' · đã cân '+(o.lines.length - c.todo)+'/'+o.lines.length+' món</small></div></div>'; })()+
     o.lines.map((l,i) => {
-      const done = l.act!=='' && l.act!=null, v = done ? parseQty(l.act) : null, st = done ? diffState(v||0, l.ord) : null;
+      const done = l.act!=='' && l.act!=null, v = done ? parseQty(l.act) : null, st = done ? lineSt(l) : null, au = lineAU(l), gu = au || l.unit;
       const sub = (done ? (l.nsx ? 'NSX '+dd(l.nsx) : '<span class="nonsx">chưa ghi NSX</span>') : 'chưa cân')+
         (done && HAS_OP.test(l.act) ? ' · '+esc(l.act) : '')+(done ? '' : ' · dự trữ còn '+fmtNum(dtStockOf(o.unit, l.name)));
       const rw = l.raw || l.name, isNew = !DT_BY_NAME[l.name];
       return '<div class="wl'+(st?' '+st.cls:'')+'" data-w="'+i+'"><div class="n"><b>'+esc(l.name)+(isNew?' <span class="tag-new">MỚI</span>':'')+'</b><span>'+sub+'</span>'+
-        '<button class="rnbtn" data-rn="'+i+'">✎ đổi tên'+(rw!==l.name?' · trên đơn: '+esc(rw):'')+'</button></div>'+
+        '<button class="rnbtn" data-rn="'+i+'">✎ đổi tên'+(rw!==l.name?' · trên đơn: '+esc(rw):'')+'</button>'+
+        (l.unit !== UI.ALT_UNIT ? '<button class="rnbtn au'+(au?' on':'')+'" data-au="'+i+'">⇄ '+(au ? 'về giao theo '+esc(l.unit) : 'giao theo '+esc(UI.ALT_UNIT))+'</button>' : '')+'</div>'+
         '<div class="r"><div class="d">đặt '+fmtNum(l.ord)+' '+esc(l.unit)+'</div>'+
-        (done ? '<div class="v">'+fmtNum(v||0)+' '+esc(l.unit)+'</div><span class="tg '+st.cls+'">'+(v===0?'không giao':st.text)+'</span>'
-              : '<button class="dubtn" data-du="'+i+'">ĐỦ ✓</button>')+'</div></div>';
+        (done ? '<div class="v">'+fmtNum(v||0)+' '+esc(gu)+'</div><span class="tg '+st.cls+'">'+(v===0?'không giao':st.text)+'</span>'
+              : au ? '<div class="d">cân theo '+esc(au)+'</div>' : '<button class="dubtn" data-du="'+i+'">ĐỦ ✓</button>')+'</div></div>';
     }).join('')+
     '<div class="linkbtns"><button onclick="showOrders()">‹ Lưu tạm, cân sau</button><button class="red" onclick="dropOrder()">🗑 Bỏ đơn này</button></div>';
   document.querySelectorAll('[data-du]').forEach(b => b.onclick = e => { e.stopPropagation();
     const o2 = getOrder(S.orderId), l = o2.lines[+b.dataset.du]; l.act = toVN(String(l.ord)); putOrder(o2); renderWeigh(); });
   document.querySelectorAll('[data-w]').forEach(r => r.onclick = () => weighLine(+r.dataset.w));
   document.querySelectorAll('[data-rn]').forEach(b => b.onclick = e => { e.stopPropagation(); renameWeighLine(+b.dataset.rn); });
+  document.querySelectorAll('[data-au]').forEach(b => b.onclick = e => { e.stopPropagation();
+    const o2 = getOrder(S.orderId), l2 = o2.lines[+b.dataset.au], on = !lineAU(l2);
+    const had = l2.act !== '' && l2.act != null;
+    l2.au = on ? UI.ALT_UNIT : ''; l2.act = ''; putOrder(o2); renderWeigh();
+    toast(on ? l2.name+': đặt '+fmtNum(l2.ord)+' '+l2.unit+', giao cân theo '+UI.ALT_UNIT+(had?' – cân lại':'') : l2.name+': giao theo '+l2.unit+(had?' – cân lại':''));
+    if (on) weighLine(+b.dataset.au); });
+  const ed = $('wEdit'); if (ed) ed.onclick = editOrderHead;
+}
+/** Màn cân: sửa ngày giao + tên đơn (không cần bỏ đơn tạo lại). Đơn đã lưu: XONG ĐƠN sẽ ghi đè cùng mã, đúng ngày mới. */
+function editOrderHead(){
+  const o = getOrder(S.orderId); if (!o) return;
+  const m = modal('<h2>Sửa đơn</h2>'+
+    '<span class="lb">Ngày giao</span><input class="txt" id="ehDate" type="date" value="'+esc(o.date||'')+'" style="font-size:20px">'+
+    '<span class="lb">Tên đơn</span><input class="txt" id="ehTitle" value="'+esc(o.title||'')+'" autocomplete="off" style="font-size:18px">'+
+    (o.edit ? '<p class="muted">Đơn đã lưu: sửa xong bấm <b>XONG ĐƠN</b> để ghi lại lên sheet.</p>' : '')+
+    '<div class="acts"><button class="btn-gray" id="ehNo">Huỷ</button><button class="btn-blue" id="ehOk" style="background:var(--dt)">LƯU</button></div>');
+  m.querySelector('#ehNo').onclick = closeModal;
+  m.querySelector('#ehOk').onclick = () => {
+    const d = m.querySelector('#ehDate').value, t = m.querySelector('#ehTitle').value.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)){ toast('Chưa chọn ngày giao', true); return; }
+    const o2 = getOrder(S.orderId); o2.date = d; o2.title = t || (o2.unit+' '+dd(d)); putOrder(o2);
+    closeModal(); setHeader(o2.title, true, true); renderWeigh(); toast('Đã sửa: giao '+fmtDate(d));
+  };
 }
 /** Màn cân: đổi tên món sang món có sẵn (lỡ chưa ghép lúc tạo đơn). App nhớ cho đơn sau. */
 function renameWeighLine(i){
@@ -2168,8 +2204,8 @@ function weighLine(i){
   openKeypad(l.name, l.act, (expr, nsx) => {
     const o2 = getOrder(S.orderId); o2.lines[i].act = expr; o2.lines[i].nsx = expr==='' ? '' : (nsx || ''); putOrder(o2); renderWeigh();
     if (expr==='') toast('↺ '+l.name+': trở về chưa cân');
-  }, { sub:'Đặt '+fmtNum(l.ord)+' '+esc(l.unit)+' · Dự trữ '+esc(o.unit)+' còn '+fmtNum(dtStockOf(o.unit, l.name))+' '+esc(l.unit),
-       unit:l.unit, ord:l.ord, nsx:l.nsx, nsxChoices:nsxs, allowZero:true, allowEmpty:true });
+  }, { sub:'Đặt '+fmtNum(l.ord)+' '+esc(l.unit)+(lineAU(l)?' · <b>giao cân theo '+esc(l.au)+'</b>':'')+' · Dự trữ '+esc(o.unit)+' còn '+fmtNum(dtStockOf(o.unit, l.name))+' '+esc(lineAU(l) || l.unit),
+       unit:lineAU(l) || l.unit, ord: lineAU(l) ? null : l.ord, weigh:true, nsx:l.nsx, nsxChoices:nsxs, allowZero:true, allowEmpty:true });
 }
 async function dropOrder(){
   const o = getOrder(S.orderId); if (!o) return;
@@ -2186,26 +2222,32 @@ async function finishOrder(){
     if (!zero) return;
     todo.forEach(l => { l.act = '0'; }); putOrder(o); renderWeigh();
   }
-  const rows = o.lines.map(l => { const v = parseQty(l.act) || 0, st = diffState(v, l.ord);
-    return '<tr><td>'+esc(l.name)+'</td><td>'+fmtNum(l.ord)+'</td><td>'+fmtNum(v)+'</td><td class="'+st.cls+'">'+(st.cls==='ok'?'✓':(st.d>0?'+':'−')+fmtNum(Math.abs(st.d)))+'</td></tr>'; }).join('');
+  const rows = o.lines.map(resRow).join('');
   const ok = await confirmBox('Lưu đơn & trừ dự trữ?',
     '<p class="sum"><b>'+esc(o.title)+'</b> · '+esc(o.unit)+' · giao '+fmtDate(o.date)+'</p><table class="res"><tr><th>Món</th><th>Đặt</th><th>Thực</th><th>Chênh</th></tr>'+rows+'</table>'+
     '<p class="muted">Dự trữ '+esc(o.unit)+' sẽ bị trừ theo số THỰC (không âm).</p>', 'LƯU ĐƠN', 'btn-blue');
   if (!ok) return;
   enqueue({op:'dtsave', payload:{ kind:'GIAO', id:o.id, replace:!!o.edit, date:o.date, unit:o.unit, title:o.title, user:S.user,
-    lines:o.lines.map(l => ({name:l.name, unit:l.unit, ord:l.ord, act:l.act, nsx:l.nsx||''})) }});
+    lines:o.lines.map(l => ({name:l.name, unit:lineAU(l) || l.unit, ordUnit:lineAU(l) ? l.unit : '', ord:l.ord, act:l.act, nsx:l.nsx||''})) }});
   setOrders(getOrders().filter(x => x.id !== o.id));
   toast('✔ Đã lưu đơn – đã trừ dự trữ');
   showOrderResult(o.id);
 }
 
 /* ---------- Giao đơn: kết quả + gửi kế toán ---------- */
+/** 1 dòng bảng Món | Đặt | Thực | Chênh (màn xác nhận + màn kết quả) */
+function resRow(l){
+  const st = lineSt(l), au = lineAU(l);
+  return '<tr><td>'+esc(l.name)+(l.nsx?'<div class="muted">NSX '+dd(l.nsx)+'</div>':'')+'</td><td>'+fmtNum(l.ord)+(au?' '+esc(l.unit):'')+'</td><td>'+fmtNum(st.v)+(au?' '+esc(au):'')+'</td><td class="'+st.cls+'">'+
+    (st.v===0 && au ? 'không giao' : au ? '✓' : st.cls==='ok'?'✓':(st.d>0?'+':'−')+fmtNum(Math.abs(st.d)))+'</td></tr>';
+}
 function orderMessage(o){
   const c = orderCounts(o.lines);
   const L = o.lines.map(l => {
-    const v = parseQty(l.act) || 0, st = diffState(v, l.ord), u = l.unit ? ' '+l.unit : '';
+    const st = lineSt(l), v = st.v, u = l.unit ? ' '+l.unit : '', au = lineAU(l);
     let s = '• '+l.name+': ';
     if (v === 0) s += 'KHÔNG GIAO (đặt '+fmtNum(l.ord)+u+')';
+    else if (au) s += fmtNum(v)+' '+au+(HAS_OP.test(l.act) ? ' ('+toVN(l.act)+')' : '')+' (đặt '+fmtNum(l.ord)+u+')';
     else s += fmtNum(v)+u+(HAS_OP.test(l.act) ? ' ('+toVN(l.act)+')' : '')+(st.cls==='ok' ? ' ✓' : ' ('+st.text+')');
     if (l.nsx) s += ' · NSX '+dd(l.nsx);
     return s;
@@ -2238,13 +2280,13 @@ async function orderImage(o){
     if (cur) out.push(cur); return out; };
   const titleL = wrap(o.title, fnt(800, 46), W-2*P);
   const rows = o.lines.map(l => {
-    const v = parseQty(l.act) || 0, st = diffState(v, l.ord), u = l.unit || '';
+    const st = lineSt(l), v = st.v, u = lineAU(l) || l.unit || '';
     const sub = [l.nsx ? 'NSX '+dd(l.nsx) : '', HAS_OP.test(l.act) ? toVN(l.act) : ''].filter(Boolean).join(' · ');
     const nl = wrap(l.name, fnt(700, 34), nameW), sl = sub ? wrap(sub, fnt(400, 25), nameW) : [];
     return {l, v, st, u, nl, sl, h: Math.max(84, 26 + nl.length*44 + sl.length*32)};
   });
   const c = {ok:0, lack:0, over:0, zero:0}; rows.forEach(r => c[r.v === 0 ? 'zero' : r.st.cls]++);
-  const tot = orderTotals(o.lines, true), units = [...new Set(o.lines.map(l => l.unit||''))];
+  const tot = orderTotals(o.lines, true), units = [...new Set(o.lines.map(l => l.unit||'').concat(o.lines.map(l => lineAU(l) || l.unit || '')))];
   const totH = 90;
   const headH = 40 + titleL.length*58 + 54 + 30, sumH = 110, thH = 56, footH = 80;
   const H = headH + sumH + thH + rows.reduce((s2,r) => s2+r.h, 0) + totH + footH;
@@ -2279,8 +2321,9 @@ async function orderImage(o){
     g.font = fnt(500, 32); g.fillStyle = C.mute; g.fillText(fmtNum(r.l.ord), xD, my+2);
     g.font = fnt(800, 34); g.fillStyle = C.txt; g.fillText(fmtNum(r.v), xT, my);
     g.font = fnt(800, r.v === 0 ? 26 : 34); g.fillStyle = C[k];
-    g.fillText(r.v === 0 ? 'không giao' : r.st.cls === 'ok' ? '✓ đủ' : (r.st.d > 0 ? '+' : '−')+fmtNum(Math.abs(r.st.d)), xC, my + (r.v === 0 ? 6 : 0));
+    g.fillText(r.v === 0 ? 'không giao' : r.st.conv ? '✓ giao' : r.st.cls === 'ok' ? '✓ đủ' : (r.st.d > 0 ? '+' : '−')+fmtNum(Math.abs(r.st.d)), xC, my + (r.v === 0 ? 6 : 0));
     if (r.u){ g.font = fnt(400, 21); g.fillStyle = C.mute; g.fillText(r.u, xT, my+42); }
+    if (r.st.conv && r.l.unit){ g.font = fnt(400, 21); g.fillStyle = C.mute; g.fillText(r.l.unit, xD, my+42); }
     y += r.h; g.fillStyle = C.line; g.fillRect(P, y-1, W-2*P, 1);
   });
   // dòng TỔNG
@@ -2321,9 +2364,7 @@ function showOrderResult(key){
     '<p class="sum" style="margin:0 2px 8px"><b>'+esc(o.title)+'</b> · '+esc(o.unit)+' · giao '+fmtDate(o.date)+
       '<span id="resStat">'+resStatus(key)+'</span></p>'+
     '<div id="resPic"><div class="card" style="padding:10px"><table class="res"><tr><th>Món</th><th>Đặt</th><th>Thực</th><th>Chênh</th></tr>'+
-      o.lines.map(l => { const v = parseQty(l.act) || 0, st = diffState(v, l.ord);
-        return '<tr><td>'+esc(l.name)+(l.nsx?'<div class="muted">NSX '+dd(l.nsx)+'</div>':'')+'</td><td>'+fmtNum(l.ord)+'</td><td>'+fmtNum(v)+'</td><td class="'+st.cls+'">'+
-          (st.cls==='ok'?'✓':(st.d>0?'+':'−')+fmtNum(Math.abs(st.d)))+'</td></tr>'; }).join('')+'</table></div></div>'+
+      o.lines.map(resRow).join('')+'</table></div></div>'+
     '<span class="lb">Tin nhắn chữ</span><div class="msgbox" id="resMsg">'+esc(msg)+'</div>'+
     '<div class="linkbtns"><button id="resCopy">📋 Chép chữ</button><button id="resShareTxt">💬 Gửi chữ</button></div>'+
     '<div class="linkbtns"><button id="resEdit">✏️ Sửa đơn</button><button class="red" id="resDel">🗑 Xoá đơn</button></div>';
@@ -2352,7 +2393,7 @@ function showOrderResult(key){
 }
 function editDoneOrder(o){
   if (!getOrder(o.key)) putOrder({id:o.key, edit:true, unit:o.unit, date:o.date, title:o.title,
-    lines:o.lines.map(l => ({name:l.name, unit:l.unit, ord:l.ord, act:l.act, nsx:l.nsx})), created:Date.now()});
+    lines:o.lines.map(l => ({name:l.name, unit:l.unit, au:l.au||'', ord:l.ord, act:l.act, nsx:l.nsx})), created:Date.now()});
   showWeigh(o.key);
 }
 async function deleteDoneOrder(o){
