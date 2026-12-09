@@ -118,7 +118,11 @@
   .kp .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
   .kp .grid button{border:0;border-radius:999px;height:var(--kpk,58px);font-size:27px;font-weight:600;color:#212121;padding:0;font-family:inherit;
     background:linear-gradient(#fafafa,#ececec);box-shadow:0 2px 4px rgba(0,0,0,.12), inset 0 1px 0 #fff;-webkit-tap-highlight-color:transparent}
-  .kp .grid button:active{filter:brightness(.88);transform:scale(.97)}
+  .kp .grid button:active,.kp .grid button.pr{filter:brightness(.86)}
+  .kp{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .kp .grid,.kp .acts2{touch-action:none}
+  .kp .disp .ex{touch-action:pan-x}
+  .kp .acts2 button.pr{filter:brightness(.88)}
   .kp .grid .op{background:linear-gradient(#e2e3e6,#d3d5d9)}
   .kp .grid .eq{background:linear-gradient(#ffa54f,#ff7a00);color:#fff}
   .kp .grid svg{display:block;margin:auto;pointer-events:none}
@@ -1061,12 +1065,12 @@ function openKeypad(name, init, onOk, opt){
              : '<div class="hint">Bấm <b>=</b> để xong</div>')+
     '</div></div>';
   kpSize(weigh);
-  $('kpWrap').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kpBuzz(); kpKey(b.dataset.k); });
+  $('kpWrap').querySelectorAll('[data-k]').forEach(b => fastTap(b, () => { kpBuzz(); kpKey(b.dataset.k); }));
   $('kpEx').addEventListener('click', kpTapExpr);
   $('kpBg').addEventListener('click', e => { if (e.target.id==='kpBg') closeKeypad(); });
   if (weigh){
-    $('kpDu').onclick = () => { kpBuzz(); if (KP.mode==='nsx' && !kpNsxDone()) return; KP.expr = toVN(String(opt.ord)); KP.fresh = false; kpKey('='); };
-    $('kpOk').onclick = () => { kpBuzz(); if (KP.mode==='nsx' && !kpNsxDone()) return; kpKey('='); };
+    fastTap($('kpDu'), () => { kpBuzz(); if (KP.mode==='nsx' && !kpNsxDone()) return; KP.expr = toVN(String(opt.ord)); KP.fresh = false; kpKey('='); });
+    fastTap($('kpOk'), () => { kpBuzz(); if (KP.mode==='nsx' && !kpNsxDone()) return; kpKey('='); });
     $('kpDisp').addEventListener('click', () => { if (KP.mode==='nsx' && kpNsxDone()) kpRender(); });
     kpRenderNsx();
   }
@@ -1136,6 +1140,19 @@ function kpSize(weigh){
   const kp = document.querySelector('#kpWrap .kp'); if (!kp) return;
   const H = window.innerHeight || 800, fixed = weigh ? 390 : 230;
   kp.style.setProperty('--kpk', Math.max(46, Math.min(UI.KP_KEY_H, Math.floor((H - fixed - 40) / 5)))+'px');
+}
+/** Phím ăn NGAY KHI CHẠM XUỐNG (như máy tính điện thoại), không chờ nhấc tay;
+ *  ngón tay hơi trượt vẫn ăn; bấm nhanh liên tiếp không bị trình duyệt nuốt mất. */
+function fastTap(el, fn){
+  let last = 0;
+  el.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault(); last = Date.now();
+    el.classList.add('pr'); clearTimeout(el._prT); el._prT = setTimeout(() => el.classList.remove('pr'), 110);
+    fn();
+  });
+  el.addEventListener('click', e => { if (Date.now() - last < 800) { e.preventDefault(); return; } fn(); });   // bàn phím / máy không có pointer
+  el.addEventListener('contextmenu', e => e.preventDefault());                                                // nhấn giữ không bật menu
 }
 /** rung nhẹ khi bấm phím (Android) */
 function kpVibMs(){ const v = lsGet('kp_vib'); return v === '' ? UI.KP_VIBRATE_DEFAULT : (+v || 0); }
