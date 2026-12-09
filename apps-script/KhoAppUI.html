@@ -161,6 +161,7 @@
   .btn-install small{display:block;font-size:13px;font-weight:500;opacity:.9;margin-top:2px}
   .inst{font-size:15px;line-height:1.5;background:#fff8e1;border-radius:10px;padding:10px 12px;margin:6px 0 0}
   .inst.ok{background:#e8f5e9}
+  .foot .ver{display:inline-block;margin-top:4px;font-size:13px;opacity:.85}
   .foot a{color:#455a64}
 
   /* ============ GIAO DIỆN A · THƯƠNG HIỆU XANH PHÚC XUÂN ============ */
@@ -339,6 +340,8 @@
 
 <script>
 /* =================== CONFIG (giao diện) =================== */
+/* Số phiên bản hiện ở trang chủ + ⚙️ cài đặt. MỖI LẦN PHÁT HÀNH: tăng số này VÀ VERSION trong sw.js (phải khớp, test kiểm). */
+const APP_VERSION = 'v16';
 const UI = {
   LS_PREFIX: 'khoapp_',       // tiền tố lưu trên máy
   RETRY_SEC: 20,              // mất mạng: thử gửi lại sau mỗi 20 giây
@@ -773,7 +776,7 @@ function showHome(){
       '<button class="dtile" onclick="showDtStock()"><div class="i">'+icon('box',26)+'</div>Tồn dự trữ</button>'+
     '</div>')+
     installBtnHtml() +
-    '<p class="muted foot">Đang dùng: <b>'+esc(S.user)+'</b> · <a href="#" onclick="showUserPicker();return false">đổi người</a> · <a href="#" onclick="showSyncInfo();return false">tình trạng gửi</a> · <a href="#" onclick="showDeviceSettings();return false">⚙️ cài đặt</a></p>';
+    '<p class="muted foot">Đang dùng: <b>'+esc(S.user)+'</b> · <a href="#" onclick="showUserPicker();return false">đổi người</a> · <a href="#" onclick="showSyncInfo();return false">tình trạng gửi</a> · <a href="#" onclick="showDeviceSettings();return false">⚙️ cài đặt</a><br><span class="ver">Phiên bản '+APP_VERSION+(isStandalone()?' · app':' · trình duyệt')+'</span></p>';
   window.scrollTo(0,0);
 }
 
@@ -1235,6 +1238,7 @@ function showDeviceSettings(){
            '<p class="muted" style="margin-top:8px">Bấm thử từng mức để cảm nhận. Chỉ áp dụng cho máy này.</p>'
          : '<p class="muted">Máy này (hoặc trình duyệt này) không cho trang web rung – thường gặp trên iPhone.</p>')+
     '<span class="lb" style="margin-top:14px">Cài app lên máy</span>'+installInfoHtml()+
+    '<p class="muted" style="margin-top:12px">Phiên bản app: <b>'+APP_VERSION+'</b>'+(isStandalone()?' (đang chạy như app)':' (đang mở trong trình duyệt)')+'</p>'+
     '<div class="acts"><button class="btn-blue" id="setOk">Xong</button></div>');
   const ib = m.querySelector('#setInst'); if (ib) ib.onclick = () => { closeModal(); installApp(); };
   m.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => {

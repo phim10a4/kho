@@ -97,7 +97,7 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 
 ## 8. Quy trình phát hành
 ### Web (GitHub Pages)
-1. Sửa `index.html` (và `sw.js` nếu cần), **tăng `VERSION` trong sw.js**.
+1. Sửa `index.html` (và `sw.js` nếu cần), **tăng `VERSION` trong sw.js VÀ `APP_VERSION` ở khối CONFIG đầu index.html** (phải khớp: `kho-v16` ↔ `v16`; e2e_touch.js kiểm). Số này hiện ở cuối trang chủ ("Phiên bản v16 · app/trình duyệt") và trong ⚙️ cài đặt → hỏi nhân viên đọc số này để biết máy đã lên bản mới chưa.
 2. `git add -A && git commit -m "..." && git push` → Pages tự cập nhật sau ~1 phút.
 3. Mở https://phim10a4.github.io/kho kiểm tra; điện thoại sẽ hiện "🔄 Có bản mới".
 
@@ -115,7 +115,7 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 ### Test
 - `cd tests && npm i && node sim.js` – giả lập app trong jsdom với server giả (mất mạng, gửi lại, bàn phím, chống trùng, thêm món mới).
 - `node ocr_test.js` – chạy khối đọc ảnh trên ảnh thật trong `tests/ocr_images/` (**gitignore – dữ liệu khách, không đưa lên repo**; đổi máy thì chép ảnh vào lại). Đạt khi tổng khớp TỔNG CỘNG. 12/2026: 3/3 ảnh đạt.
-- `node e2e_touch.js` – **đi hết app bằng ngón tay giả lập** trên Chromium thật (Playwright, cảm ứng): nhập/xuất/sửa/xoá phiếu, mất mạng, nhập dự trữ, giao đơn (cân, tổng, kết quả), tồn dự trữ, cài đặt. Bắt lỗi cú bấm ma / che nút mà sim.js không thấy. **Chạy trước mỗi lần phát hành thay đổi giao diện.** 09/12/2026 (web v15): 43/43 đạt (có kiểm tra thanh Có bản mới chạm được, nút Cài app).
+- `node e2e_touch.js` – **đi hết app bằng ngón tay giả lập** trên Chromium thật (Playwright, cảm ứng): nhập/xuất/sửa/xoá phiếu, mất mạng, nhập dự trữ, giao đơn (cân, tổng, kết quả), tồn dự trữ, cài đặt. Bắt lỗi cú bấm ma / che nút mà sim.js không thấy. **Chạy trước mỗi lần phát hành thay đổi giao diện.** 09/12/2026 (web v16): 45/45 đạt (có kiểm tra thanh Có bản mới, nút Cài app, số phiên bản).
 - `node server_sim.js` – chạy thật `apps-script/KhoApp.gs` trên Google Sheet giả (chèn món vào cuối nhóm, không trùng, lưu phiếu kèm món mới, nhập dự trữ / giao đơn).
 - 09/12/2026: sim.js 92 kiểm tra, server_sim.js 33 kiểm tra – tất cả đạt.
 - Xem giao diện không cần mạng: chép `index.html` ra thư mục nháp, chèn script giả `fetch` (trả dữ liệu mẫu) và đổi `API_URL` sang địa chỉ không tồn tại, chụp bằng Edge headless cửa sổ **560px** (390px bị cắt mép phải – lỗi của headless, không phải lỗi app). **Cẩn thận: nếu script giả lỗi, trang sẽ gọi server thật.**

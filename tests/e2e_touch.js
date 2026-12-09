@@ -164,13 +164,19 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
     ok(/skipWaiting|đã tải lại/.test(sent), 'Chạm thanh → gửi lệnh lấy bản mới'); await p.waitForTimeout(3500);
     ok(await ev(() => !window.__chuaTaiLai && !document.getElementById('updBar')), 'Chạm thanh → app tải lại bản mới, thanh biến mất');
   }
+  // ===== SỐ PHIÊN BẢN =====
+  { const swv = (fs.readFileSync(path.join(ROOT,'sw.js'),'utf8').match(/VERSION = 'kho-([^']+)'/)||[])[1];
+    const av = await ev(() => APP_VERSION);
+    ok(av === swv, 'Số phiên bản trong index.html ('+av+') khớp sw.js ('+swv+')');
+    await ev(() => showHome());
+    ok((await p.locator('.foot .ver').innerText()).includes(av), 'Trang chủ hiện "Phiên bản '+av+'"'); }
   // ===== CÀI APP LÊN MÁY =====
   await ev(() => { document.getElementById('updBar') && document.getElementById('updBar').remove(); showHome(); });
   ok(!(await p.$('.btn-install')), 'Chrome chưa cho cài → không hiện nút CÀI APP');
   await ev(() => { window.__prompted = 0; const e = new Event('beforeinstallprompt'); e.prompt = () => { window.__prompted++; return Promise.resolve(); }; e.userChoice = Promise.resolve({outcome:'accepted'}); window.dispatchEvent(e); });
   await p.waitForTimeout(300);
   ok(!!(await p.$('.btn-install')), 'Chrome cho cài → trang chủ hiện nút CÀI APP LÊN MÁY');
-  if (process.env.SHOT) { await p.locator('.btn-install').scrollIntoViewIfNeeded(); await p.screenshot({path: process.env.SHOT}); }
+  if (process.env.SHOT) { await ev(() => window.scrollTo(0, 1e6)); await p.waitForTimeout(200); await p.screenshot({path: process.env.SHOT}); }
   await tap('.btn-install', {wait:400});
   ok(await ev(() => window.__prompted)===1 && !(await p.$('.btn-install')), 'Chạm nút → mở hộp cài của Chrome, cài xong nút ẩn');
   log('\nLỖI TRANG:', errs.length ? '\n'+errs.join('\n') : 'không có');
