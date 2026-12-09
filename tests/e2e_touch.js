@@ -104,6 +104,17 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
   await tap('.big2 button', {wait:500});
   await p.fill('#noText', 'ĐƠN BLP TEST\nGà loại I CĐ 200\nChả lụa 50\nCá thu 30'); await p.dispatchEvent('#noText', 'input'); await p.waitForTimeout(300);
   if (await p.$('#noUnit [data-u="BLP"]')) await tap('#noUnit [data-u="BLP"]');
+  // chạm món MỚI → tìm và chọn món có sẵn (tên trên đơn khác xa tên danh mục)
+  if (process.env.SHOT2) await p.screenshot({path: process.env.SHOT2.replace('.png','_0.png')});
+  await tap('#noPrev [data-i="0"]', {wait:400});
+  ok(!!(await p.$('.modal #fxS')), 'Chạm món MỚI → mở hộp có ô tìm món có sẵn');
+  await p.fill('#fxS', 'xuc'); await p.waitForTimeout(200);
+  if (process.env.SHOT2) await p.screenshot({path: process.env.SHOT2});
+  ok(await p.locator('#fxL [data-n="Xúc xích gà"]').count()===1, 'Gõ "xuc" → thấy Xúc xích gà');
+  await tap('#fxL [data-n="Xúc xích gà"]', {wait:400});
+  ok(/Xúc xích gà/.test(await p.textContent('#noPrev [data-i="0"]')) && !/MỚI/.test(await p.textContent('#noPrev [data-i="0"]')), 'Chọn → dòng đổi thành Xúc xích gà, hết nhãn MỚI');
+  await tap('#noPrev [data-i="0"]', {wait:400}); await tap('#fxKeep', {wait:400});
+  ok(/Gà loại I CĐ/.test(await p.textContent('#noPrev [data-i="0"]')), 'Giữ tên như đơn → trở lại tên cũ');
   await tap('#saveBtn', {wait:500}); if (await p.$('#cYes')) await tap('#cYes', {wait:500});
   ok(await screen()==='weigh', 'Tạo đơn → màn cân ('+await screen()+')');
   ok(/TỔNG/.test(await p.textContent('#main')) && /0 kg|0$/.test(await p.textContent('#wTot')), 'Có ô TỔNG ĐÃ CÂN = 0 lúc đầu');

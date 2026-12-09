@@ -170,6 +170,7 @@
   .btn-install small{display:block;font-size:13px;font-weight:500;opacity:.9;margin-top:2px}
   .inst{font-size:15px;line-height:1.5;background:#fff8e1;border-radius:10px;padding:10px 12px;margin:6px 0 0}
   .inst.ok{background:#e8f5e9}
+  .modal .fxn{font-size:18px;text-align:left}
   .foot .ver{display:inline-block;margin-top:4px;font-size:13px;opacity:.85}
   .foot a{color:#455a64}
 
@@ -350,7 +351,7 @@
 <script>
 /* =================== CONFIG (giao diện) =================== */
 /* Số phiên bản hiện ở trang chủ + ⚙️ cài đặt. MỖI LẦN PHÁT HÀNH: tăng số này VÀ VERSION trong sw.js (phải khớp, test kiểm). */
-const APP_VERSION = 'v16';
+const APP_VERSION = 'v17';
 // Địa chỉ Apps Script (bản triển khai web app) – nơi ghi/đọc Google Sheet
 const API_URL = 'https://script.google.com/macros/s/AKfycbyjAKzg8t_4_2D_jHlin4Ywbt0KBjnqOG-7WGBj6qN3HdtPbDWP2ZvjYaWKm2oB5-QuEg/exec';
 const UI = {
@@ -363,6 +364,8 @@ const UI = {
   NEAR_MIN: 0.45,             // độ giống tối thiểu (0–1) để gợi ý
   UNIT_CHIPS: 10,             // số nút đơn vị tính hiện sẵn khi thêm món mới
   NSX_RECENT: 2,              // màn cân: số nút "ngày SX đã dùng trong đơn" hiện sẵn
+  FIX_NEAR: 6,                // Tạo đơn → bấm vào món: số tên gần giống gợi ý sẵn
+  FIX_MAX: 30,                // Tạo đơn → bấm vào món: số kết quả tối đa khi gõ tìm
   // bàn phím: rung khi bấm. Web chỉ chỉnh được ĐỘ DÀI rung (ms) – rung càng dài cảm giác càng mạnh. iPhone không rung được.
   // Mỗi máy tự chọn mức trong "⚙️ cài đặt" ở trang chủ; máy chưa chọn thì dùng KP_VIBRATE_DEFAULT.
   KP_VIBRATE_LEVELS: [['Tắt',0],['Nhẹ',15],['Vừa',30],['Mạnh',50],['Rất mạnh',80]],
@@ -1823,15 +1826,28 @@ function renderNewOrder(){
   $('saveBtn').textContent = 'TẠO ĐƠN' + (p.lines.length ? ' ('+p.lines.length+' món)' : '');
 }
 function fixOrderName(l){
-  const near = nearItems(l.raw, 5, 0.35, DT_ITEMS).filter(it => it.name !== l.name);
-  const m = modal('<h2>'+esc(l.raw)+'</h2><p class="muted">Trên đơn ghi: '+esc(l.raw)+' · '+fmtNum(l.ord)+' '+esc(l.unit)+'</p>'+
+  // Gợi ý sẵn vài tên giống; KHÔNG đủ giống thì vẫn có ô tìm để chọn bất kỳ món nào trong danh mục / dự trữ.
+  const near = nearItems(l.raw, UI.FIX_NEAR, 0.2, DT_ITEMS).filter(it => it.name !== l.name);
+  const btn = it => '<button class="userbtn fxn" data-n="'+esc(it.name)+'">'+esc(it.name)+
+    ' <span class="muted">'+(it.unit?'('+esc(it.unit)+')':'')+(it.dt?' · đã có ở dự trữ':'')+'</span></button>';
+  const m = modal('<h2>'+esc(l.raw)+'</h2><p class="muted">Trên đơn ghi: '+esc(l.raw)+' · '+fmtNum(l.ord)+' '+esc(l.unit)+
+      (l.name!==l.raw?'<br>Đang dùng tên: <b>'+esc(l.name)+'</b>':'')+'</p>'+
+    '<span class="lb">Chọn đúng món có sẵn</span>'+
+    '<input class="txt" id="fxS" type="search" placeholder="🔍 Gõ vài chữ để tìm, vd: ga, dui bo" autocomplete="off" style="font-size:18px">'+
+    '<div id="fxL"></div>'+
     '<span class="lb">Số lượng đặt ('+esc(l.unit)+')</span><div class="row2"><input class="txt" id="fxQ" inputmode="decimal" value="'+esc(toVN(String(l.ord)))+'" autocomplete="off" style="font-size:22px;font-weight:800">'+
       '<button class="btn-blue" style="background:var(--dt);border:0;border-radius:12px;color:#fff;font-weight:800;padding:0 18px;white-space:nowrap;flex:0 0 auto" id="fxQok">LƯU SỐ</button></div>'+
     (NO_IMG ? '<button class="userbtn" style="font-size:16px" id="fxImg">🖼 Xem ảnh đơn để so</button>' : '')+
-    (near.length ? '<span class="lb">Dùng tên có sẵn</span>'+near.map(it => '<button class="userbtn" style="font-size:18px" data-n="'+esc(it.name)+'">'+esc(it.name)+
-      (it.dt?' <span class="muted">(đã có ở dự trữ)</span>':'')+'</button>').join('') : '')+
     '<div class="acts"><button class="btn-red" id="fxDel">Bỏ dòng này</button><button class="btn-gray" id="fxKeep">'+(l.known && !NO.fix[l.raw] ? 'Đóng' : 'Giữ tên như đơn')+'</button></div>');
-  m.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { NO.fix[l.raw] = b.dataset.n; closeModal(); renderNewOrder(); });
+  const list = m.querySelector('#fxL');
+  const show = () => {
+    const q = norm(m.querySelector('#fxS').value), w = q.split(' ').filter(Boolean);
+    const arr = !w.length ? near : DT_ITEMS.filter(it => w.every(x => it.n.indexOf(x) >= 0)).slice(0, UI.FIX_MAX);
+    list.innerHTML = arr.length ? (!w.length ? '<p class="muted" style="margin:6px 0 2px">Tên gần giống:</p>' : '')+arr.map(btn).join('')
+      : '<p class="muted" style="margin:8px 0">'+(w.length ? 'Không thấy món nào có chữ “'+esc(m.querySelector('#fxS').value)+'”. Thử gõ ít chữ hơn.' : 'Gõ vào ô trên để tìm món có sẵn.')+'</p>';
+    list.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { NO.fix[l.raw] = b.dataset.n; closeModal(); renderNewOrder(); toast('Đã đổi thành: '+b.dataset.n); });
+  };
+  m.querySelector('#fxS').oninput = show; show();
   m.querySelector('#fxKeep').onclick = () => { delete NO.fix[l.raw]; closeModal(); renderNewOrder(); };
   m.querySelector('#fxQok').onclick = () => { const v = numVN(m.querySelector('#fxQ').value) || Number(String(m.querySelector('#fxQ').value).replace(',','.'));
     if (!(v > 0)){ toast('Số lượng chưa đúng', true); return; } NO.qfix[l.raw] = Math.round(v*1000)/1000; closeModal(); renderNewOrder(); toast('Đã sửa: '+fmtNum(v)+' '+l.unit); };

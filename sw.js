@@ -1,6 +1,6 @@
 /* Service worker – Kho Phúc Xuân
  * Đổi VERSION mỗi lần phát hành bản mới để điện thoại hiện thông báo "Có bản mới". */
-const VERSION = 'kho-v16';
+const VERSION = 'kho-v17';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
                './icon-maskable-512.png', './apple-touch-icon.png', './favicon.png'];
 
