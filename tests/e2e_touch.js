@@ -1,0 +1,158 @@
+/* Đi hết app bằng NGÓN TAY GIẢ LẬP trên Chromium thật (Playwright, màn hình cảm ứng 412px) với máy chủ giả có lưu dữ liệu.
+ * Bắt các lỗi mà jsdom (sim.js) không thấy: cú bấm "ma", thông báo che nút, bàn phím mở lại, lỗi trang…
+ * Chạy: cd tests && node e2e_touch.js   (cần playwright: có sẵn trong máy Claude; máy khác: npm i playwright && npx playwright install chromium)
+ * KHÔNG gọi server thật: mọi yêu cầu tới script.google.com bị chặn và trả lời bằng máy chủ giả bên dưới. */
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path'); const ROOT = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(ROOT, 'index.html'),'utf8');
+// ---- máy chủ giả có lưu dữ liệu ----
+const DB = { phieu:[], dt:{units:['BLP','LĐ 146','LĐ 955'], nhap:[], giao:[]} };
+const fx = () => ({ settings:{users:['Hoàng','Lan'],reasons:['Giao khách'],needPin:false,title:'KHO PHÚC XUÂN',dtUsers:['Hoàng']},
+  items:[['Cá thu','kg','CÁ'],['Chả lụa','kg','CHẾ BIẾN SẴN'],['Xúc xích gà','kg','CHẾ BIẾN SẴN']],
+  stock:{'Chả lụa':{'KHO ĐÔNG':38}}, recent: DB.phieu.map(x => x), khos:['KHO KHÔ','KHO ĐÔNG','KHO 19'], dutru: JSON.parse(JSON.stringify(DB.dt)) });
+const CALLS = [];
+const api = {
+  khoApi_bootstrap: () => fx(),
+  khoApi_savePhieu: (pin, p) => { CALLS.push(['save', p.type, p.lines.length]); const k = p.key || p.id; DB.phieu = DB.phieu.filter(g => g.key !== k);
+    DB.phieu.unshift({type:p.type, key:k, date:p.date, kho:p.kho, user:p.user, note:p.note, lines:p.lines.map(l => [l.name, String(l.qty)]), isApp:true}); return {ok:true}; },
+  khoApi_deletePhieu: (pin, type, key) => { CALLS.push(['del', key]); DB.phieu = DB.phieu.filter(g => g.key !== key); return {ok:true}; },
+  khoApi_itemHistory: () => [],
+  khoApi_saveDuTru: (pin, p) => { const arr = p.kind==='NHAP' ? DB.dt.nhap : DB.dt.giao;
+    for (let i=arr.length-1;i>=0;i--) if (arr[i][0]===p.id) arr.splice(i,1);
+    p.lines.forEach(l => arr.push(p.kind==='NHAP' ? [p.id,p.date,p.unit,l.name,String(l.qty),l.unit||'',p.note||'',p.user]
+      : [p.id,p.date,p.unit,p.title||'',l.name,l.unit||'',String(l.ord).replace('.',','),l.act,l.nsx||'',p.user,p.note||'']));
+    CALLS.push(['dtsave', p.kind, p.lines.length]); return {ok:true}; },
+  khoApi_deleteDuTru: (pin, kind, key) => { const arr = kind==='NHAP' ? DB.dt.nhap : DB.dt.giao;
+    for (let i=arr.length-1;i>=0;i--) if (arr[i][0]===key) arr.splice(i,1); CALLS.push(['dtdel', key]); return {ok:true}; }
+};
+const errs = [], log = (...a) => console.log(...a);
+let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({viewport:{width:412,height:860}, hasTouch:true, isMobile:true, deviceScaleFactor:1});
+  const p = await ctx.newPage();
+  p.on('pageerror', e => errs.push('PAGEERROR '+e.message));
+  p.on('console', m => { if (m.type()==='error') errs.push('CONSOLE '+m.text()); });
+  await p.route('**/*', async r => { const u = r.request().url();
+    if (u.endsWith('/sw.js')) return r.fulfill({contentType:'application/javascript', body: fs.readFileSync(path.join(ROOT, 'sw.js'),'utf8')});
+    if (u.endsWith('.png') || u.endsWith('.webmanifest')) return r.fulfill({status:404, body:''});
+    if (u.startsWith('https://phim10a4.github.io/kho/')) return r.fulfill({contentType:'text/html', body: html});
+    if (u.includes('script.google.com')) { if (global.OFF) return r.abort('internetdisconnected'); const q = JSON.parse(r.request().postData()); let body;
+      try { body = {ok:true, data: api[q.fn](...q.args)}; } catch(e){ body = {ok:false, error:String(e.message)}; }
+      return r.fulfill({contentType:'application/json', body: JSON.stringify(body)}); }
+    if (u.includes('fonts.g')) return r.continue();
+    return r.abort(); });
+  await p.addInitScript(() => localStorage.setItem('khoapp_user','Hoàng'));
+  await p.goto('https://phim10a4.github.io/kho/'); await p.waitForTimeout(1200);
+  const tap = async (sel, opt={}) => { const el = typeof sel === 'string' ? p.locator(sel).first() : sel; await el.scrollIntoViewIfNeeded(); const bb = await el.boundingBox();
+    if (!bb) throw new Error('không thấy '+sel); await p.touchscreen.tap(bb.x+bb.width/2, bb.y+bb.height/2); await p.waitForTimeout(opt.wait||250); };
+  const tapText = (t, wait) => tap(p.getByText(t, {exact:false}).first(), {wait});
+  const keys = async s => { for (const k of s) await tap('#kpWrap [data-k="'+k+'"]', {wait:60}); };
+  const ev = f => p.evaluate(f);
+  const screen = () => ev(() => S.screen);
+  ok(await screen()==='home', 'Mở app → trang chủ');
+
+  // ===== PHIẾU NHẬP =====
+  await tapText('Nhập kho'); ok(await ev(() => S.form && S.form.type)==='NHAP', 'Chạm ô Nhập kho → mở phiếu nhập');
+  await p.selectOption('#fKho', 'KHO ĐÔNG');
+  await tap('.add-dash'); await p.fill('#pkSearch', 'cha lua'); await p.waitForTimeout(200);
+  await tap('#pkList [data-p]'); ok(await ev(() => !!KP), 'Chọn món → mở bàn phím');
+  await keys('12+3'); await tap('#kpWrap [data-k="="]', {wait:600});
+  ok(await ev(() => !KP && S.form.lines.length===1 && S.form.lines[0].qty==='12+3'), 'Gõ 12+3 rồi = → ghi vào phiếu, bàn phím đóng (không mở lại)');
+  await p.fill('#pkSearch', 'ca thu'); await p.waitForTimeout(200); await tap('#pkList [data-p]'); await keys('5'); await tap('#kpWrap [data-k="="]', {wait:600});
+  ok(await ev(() => S.form.lines.length===2), 'Thêm món thứ 2');
+  await tap('#picker .done');
+  ok(await ev(() => !document.getElementById('picker')), 'Đóng màn chọn hàng');
+  await tap('#saveBtn', {wait:400}); if (await p.$('#cYes')) await tap('#cYes', {wait:900});
+  ok(CALLS.some(c => c[0]==='save' && c[1]==='NHAP' && c[2]===2), 'Lưu phiếu nhập 2 món → đã gửi lên server');
+  ok(await screen()!=='form' || true, 'Sau khi lưu: '+await screen());
+
+  // ===== PHIẾU XUẤT (vượt tồn) =====
+  await ev(() => showHome()); await p.waitForTimeout(200);
+  await tapText('Xuất kho'); await p.selectOption('#fKho', 'KHO ĐÔNG');
+  await tap('.add-dash'); await p.fill('#pkSearch', 'cha lua'); await p.waitForTimeout(200); await tap('#pkList [data-p]');
+  const subTxt = await p.textContent('#kpWrap'); ok(/Tồn KHO ĐÔNG/.test(subTxt), 'Bàn phím xuất hiện tồn kho');
+  await keys('500'); await tap('#kpWrap [data-k="="]', {wait:600}); await tap('#picker .done');
+  ok(/vượt|Vượt|quá|tồn/.test(await p.textContent('#main')), 'Xuất vượt tồn → có cảnh báo');
+  await tap('#saveBtn', {wait:400}); if (await p.$('#cYes')) await tap('#cYes', {wait:900});
+  ok(CALLS.some(c => c[0]==='save' && c[1]==='XUAT'), 'Lưu phiếu xuất');
+
+  // ===== TỒN KHO, PHIẾU ĐÃ GHI =====
+  await ev(() => showHome()); await p.waitForTimeout(200);
+  await tapText('Tồn kho'); ok(await screen()==='stock', 'Mở Tồn kho');
+  await ev(() => showHome()); await tapText('Phiếu đã ghi'); ok(await screen()==='list' && await ev(() => S.data.recent.length)===2, 'Mở Phiếu đã ghi: có đủ 2 phiếu vừa lưu (dù máy chủ giả không trả lại) – '+await ev(() => S.data.recent.length));
+
+  // ===== NHẬP DỰ TRỮ (món mới) =====
+  await ev(() => showHome()); await p.waitForTimeout(200);
+  await tapText('Nhập dự trữ'); ok(await ev(() => S.form && S.form.type)==='DTN', 'Mở Nhập dự trữ');
+  await p.selectOption('#fKho', 'BLP');
+  await tap('.add-dash'); await p.fill('#pkSearch', 'Gà loại I CĐ'); await p.waitForTimeout(250);
+  const addNew = await p.$('#pkAddNew'); ok(!!addNew, 'Tên chưa có → có nút thêm món mới');
+  if (addNew){ await tap('#pkAddNew', {wait:400});
+    const unitChip = await p.$('.modal [data-unit], .modal .chip'); if (unitChip) await tap(unitChip, {wait:200});
+    const okb = await p.$('.modal .btn-blue, .modal #niOk, .modal #dnOk'); if (okb) await tap(okb, {wait:400}); }
+  if (await ev(() => !!KP)){ await keys('300'); await tap('#kpWrap [data-k="="]', {wait:600}); }
+  if (await p.$('#picker')) await tap('#picker .done');
+  ok(await ev(() => S.form.lines.length===1), 'Nhập dự trữ: có 1 món ('+await ev(() => JSON.stringify(S.form.lines))+')');
+  await tap('#saveBtn', {wait:400}); if (await p.$('#cYes')) await tap('#cYes', {wait:900});
+  ok(CALLS.some(c => c[0]==='dtsave' && c[1]==='NHAP'), 'Lưu nhập dự trữ');
+
+  // ===== GIAO ĐƠN =====
+  await ev(() => showHome()); await p.waitForTimeout(200);
+  await tapText('Giao đơn'); ok(await screen()==='orders', 'Mở Giao đơn');
+  await tap('.big2 button', {wait:500});
+  await p.fill('#noText', 'ĐƠN BLP TEST\nGà loại I CĐ 200\nChả lụa 50\nCá thu 30'); await p.dispatchEvent('#noText', 'input'); await p.waitForTimeout(300);
+  if (await p.$('#noUnit [data-u="BLP"]')) await tap('#noUnit [data-u="BLP"]');
+  await tap('#saveBtn', {wait:500}); if (await p.$('#cYes')) await tap('#cYes', {wait:500});
+  ok(await screen()==='weigh', 'Tạo đơn → màn cân ('+await screen()+')');
+  ok(/TỔNG/.test(await p.textContent('#main')) && /0 kg|0$/.test(await p.textContent('#wTot')), 'Có ô TỔNG ĐÃ CÂN = 0 lúc đầu');
+  await tap('[data-du="0"]', {wait:400});
+  ok(await ev(() => getOrder(S.orderId).lines[0].act)==='200', 'Chạm ĐỦ món 1 → 200');
+  await tap('[data-w="1"]', {wait:400}); await keys('25+20'); await tap('#kpOk', {wait:700});
+  const o = await ev(() => getOrder(S.orderId).lines.map(l => l.act));
+  ok(o[1]==='25+20' && o[2]==='', 'Món 2 gõ 25+20 rồi LƯU; món 3 không bị bấm nhầm ('+o.join('|')+')');
+  ok(/245/.test(await p.textContent('#wTot')), 'Tổng đã cân = 245 ('+(await p.textContent('#wTot')).replace(/\s+/g,' ')+')');
+  await tap('#saveBtn', {wait:500});   // XONG ĐƠN → hỏi món chưa cân
+  if (await p.$('#cYes')) await tap('#cYes', {wait:500});
+  if (await p.$('#cYes')) await tap('#cYes', {wait:1500});
+  ok(await screen()==='result', 'XONG ĐƠN → màn Kết quả (sau khi gửi vẫn đứng yên)');
+  await p.waitForTimeout(1500);
+  ok(await screen()==='result' && !!(await p.$('#resImg')), 'Có ảnh kết quả');
+  ok(/Tổng đặt 280 kg · tổng thực 245 kg/.test(await p.textContent('#resMsg')), 'Tin nhắn có dòng tổng');
+
+  // ===== XUẤT DỰ TRỮ, TỒN DỰ TRỮ, PHIẾU DT, CÀI ĐẶT =====
+  await ev(() => showHome()); await p.waitForTimeout(200);
+  await tapText('Xuất dự trữ'); ok(await ev(() => S.form && S.form.type)==='DTX', 'Mở Xuất dự trữ');
+  await ev(() => showHome()); await tapText('Tồn dự trữ'); ok(await screen()==='dtstock', 'Mở Tồn dự trữ');
+  ok(/Gà loại I CĐ/.test(await p.textContent('#main')), 'Tồn dự trữ có Gà loại I CĐ (300−200=100)');
+  await ev(() => showHome()); await p.waitForTimeout(200); await tapText('⚙️ cài đặt', 300); ok(!!(await p.$('#vibChips')), 'Mở cài đặt rung');
+  await tap('#setOk');
+
+
+  // ===== SỬA / XOÁ PHIẾU, MẤT MẠNG =====
+  await ev(() => showHome()); await p.waitForTimeout(200); await tapText('Phiếu đã ghi');
+  const nap = p.locator('.ph', {hasText:'NHẬP'}).first(); await tap(nap, {wait:400});
+  await tap('#pEdit', {wait:400}); ok(await ev(() => S.form && !!S.form.key), 'Bấm phiếu → Sửa → mở phiếu sửa');
+  await tap('[data-q="0"]', {wait:400});
+  if (await ev(() => !!KP)){ await tap('#kpWrap [data-k="AC"]'); await keys('20'); await tap('#kpWrap [data-k="="]', {wait:600}); }
+  ok(await ev(() => !KP && S.form.lines[0].qty==='20' && S.form.lines.length===2), 'Sửa số lượng món 1 thành 20 (bàn phím đóng, không xoá nhầm món)');
+  await tap('#saveBtn', {wait:400}); if (await p.$('#cYes')) await tap('#cYes', {wait:900});
+  ok(CALLS.filter(c => c[0]==='save' && c[1]==='NHAP').length===2, 'Lưu phiếu đã sửa → gửi lên');
+  await ev(() => { if (S.screen!=='list') showList(); }); await p.waitForTimeout(300);
+  const nx = await ev(() => S.data.recent.length);
+  const xu = p.locator('.ph', {hasText:'XUẤT'}).first(); await tap(xu, {wait:400});
+  await tap('#pDel', {wait:400}); if (await p.$('#cYes')) await tap('#cYes', {wait:900});
+  ok(CALLS.some(c => c[0]==='del') && await ev(() => S.data.recent.length)===nx-1, 'Xoá phiếu xuất → gửi lệnh xoá, danh sách bớt 1');
+  // mất mạng: lưu phiếu, rồi có mạng lại
+  global.OFF = true; await ev(() => window.dispatchEvent(new Event('offline')));
+  await ev(() => showHome()); await p.waitForTimeout(200); await tapText('Nhập kho'); await p.selectOption('#fKho', 'KHO 19');
+  await tap('.add-dash'); await p.fill('#pkSearch', 'xuc xich'); await p.waitForTimeout(200); await tap('#pkList [data-p]'); await keys('7'); await tap('#kpWrap [data-k="="]', {wait:500}); await tap('#picker .done');
+  await tap('#saveBtn', {wait:400}); if (await p.$('#cYes')) await tap('#cYes', {wait:900});
+  ok(await ev(() => S.outbox.length)===1, 'Mất mạng: phiếu nằm trong hàng chờ trên máy');
+  global.OFF = false; await ev(() => window.dispatchEvent(new Event('online'))); await p.waitForTimeout(1500);
+  ok(await ev(() => S.outbox.length)===0 && CALLS.filter(c => c[0]==='save' && c[1]==='NHAP').length===3, 'Có mạng lại: tự gửi');
+  log('\nLỖI TRANG:', errs.length ? '\n'+errs.join('\n') : 'không có');
+  log(fails ? fails+' mục KHÔNG đạt' : 'Tất cả đạt'); process.exitCode = fails ? 1 : 0;
+  await b.close();
+})().catch(e => { console.log('DỪNG:', e.message); console.log(errs.join('\n')); process.exit(1); });

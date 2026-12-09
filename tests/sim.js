@@ -71,8 +71,12 @@ function fakeFetch(url, opt){
   NET = false; w.savePhieu(); await sleep(5); d.getElementById('cYes').click(); await sleep(50);
   ok(JSON.parse(w.localStorage.getItem('khoapp_outbox')).length === 1 && SHEET.length === 0, 'Mất mạng: phiếu nằm trong hàng chờ');
   ok(w.stockOf('Chả lụa','KHO ĐÔNG') === 22.5, 'Tồn trên máy đã trừ ngay (38 − 15,5)');
+  const bs0 = server.khoApi_bootstrap; server.khoApi_bootstrap = () => { throw new Error('TIMEOUT'); };   // tải lại ngay sau khi gửi bị lỗi mạng
   NET = true; w.dispatchEvent(new w.Event('online')); await sleep(150);
   ok(SHEET.length === 1 && JSON.parse(w.localStorage.getItem('khoapp_outbox')).length === 0, 'Có mạng lại: đã gửi lên');
+  ok(w.stockOf('Chả lụa','KHO ĐÔNG') === 22.5 && w.eval('S').data.recent.some(g => g.type==='XUAT' && !g.pending) && JSON.parse(w.localStorage.getItem('khoapp_cache')).data.recent.length >= 1,
+    'Gửi xong mà tải lại bị lỗi mạng: phiếu vẫn còn trong danh sách, tồn vẫn 22,5 (không nhảy về 38), bản lưu sẵn đã có phiếu');
+  server.khoApi_bootstrap = bs0;
   const id = SHEET[0].key; server.khoApi_savePhieu('', {id, lines:[{name:'Chả lụa', qty:'12,5+3'}]});
   ok(SHEET.length === 1, 'Gửi trùng không ghi thêm');
 

@@ -156,7 +156,7 @@
   table.det{width:100%;border-collapse:collapse;font-size:16px}
   table.det td{padding:8px 4px;border-bottom:1px solid #eceff1;vertical-align:top}
   table.det td.r{text-align:right;font-weight:800;white-space:nowrap}
-  .toast{position:fixed;left:50%;top:66px;transform:translateX(-50%);z-index:90;background:#1b5e20;color:#fff;
+  .toast{pointer-events:none;position:fixed;left:50%;top:66px;transform:translateX(-50%);z-index:90;background:#1b5e20;color:#fff;
     padding:12px 18px;border-radius:14px;font-size:17px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:92%;text-align:center}
   .toast.err{background:var(--red)}
   .loading{text-align:center;padding:50px 10px;color:#607d8b}
@@ -275,6 +275,9 @@
   .stt.wait{background:#0d47a1;color:#fff} .stt.bad{background:var(--red);color:#fff}
   .wsum{display:flex;gap:6px;margin-bottom:10px} .wsum div{flex:1;background:#fff;border-radius:12px;padding:8px 2px;text-align:center;font-size:13px;color:#6b7a6e}
   .wsum b{display:block;font-size:22px}
+  .wtot{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:10px 14px;margin:-4px 0 10px;border-left:6px solid var(--dt)}
+  .wtot .l{font-size:13px;font-weight:800;color:#6b7a6e;line-height:1.2} .wtot .v{flex:1;text-align:right;font-size:24px;font-weight:800;color:var(--dt-d);line-height:1.2}
+  .wtot .v small{display:block;font-size:13.5px;font-weight:500;color:#8a7aa6}
   .wl{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:12px;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.05);border-left:6px solid #d5cbe6;cursor:pointer}
   .wl.ok{border-left-color:var(--ok)} .wl.lack{border-left-color:var(--lack)} .wl.over{border-left-color:var(--over)}
   .wl .n{flex:1;min-width:0} .wl .n b{display:block;font-size:17px;word-break:break-word} .wl .n span{font-size:13.5px;color:#6b7a6e;overflow-wrap:anywhere}
@@ -562,18 +565,29 @@ function derive(){
   buildIndex();
   const d = { khos:b.khos, stock: JSON.parse(JSON.stringify(b.stock||{})),
               recent: (b.recent||[]).map(g => Object.assign({}, g, {lines:g.lines.slice()})) };
-  S.outbox.forEach(op => {
-    if (op.op==='dtsave' || op.op==='dtdel') return;          // hàng dự trữ: tính riêng ở buildDt()
-    if (op.op==='delete'){ removeGroup(d, op.type, op.key); return; }
-    const p = op.payload;
-    const k = p.key ? (KEY_RE.test(p.key) ? p.key : p.newKey) : p.id;
-    if (p.key) removeGroup(d, p.type, p.key);
-    removeGroup(d, p.type, k);
-    addGroup(d, {type:p.type, key:k, date:p.date, kho:p.kho, user:p.user, note:p.note,
-                 lines:p.lines.map(l => [l.name, String(l.qty)]), isApp:true, pending:op.qid, err:op.err||''});
-  });
+  S.outbox.forEach(op => applyOp(d, op, false));
   S.data = d;
   buildDt();
+}
+/** áp 1 thao tác phiếu (lưu / sửa / xoá) vào bộ dữ liệu d. sent = đã gửi xong (không còn đánh dấu chờ gửi) */
+function applyOp(d, op, sent){
+  if (op.op==='dtsave' || op.op==='dtdel') return;          // hàng dự trữ: tính riêng ở buildDt()
+  if (op.op==='delete'){ removeGroup(d, op.type, op.key); return; }
+  const p = op.payload;
+  const k = p.key ? (KEY_RE.test(p.key) ? p.key : p.newKey) : p.id;
+  if (p.key) removeGroup(d, p.type, p.key);
+  removeGroup(d, p.type, k);
+  const g = {type:p.type, key:k, date:p.date, kho:p.kho, user:p.user, note:p.note, lines:p.lines.map(l => [l.name, String(l.qty)]), isApp:true};
+  if (!sent){ g.pending = op.qid; g.err = op.err||''; }
+  addGroup(d, g);
+}
+/** gửi xong 1 phiếu → ghi luôn vào dữ liệu gốc trên máy (và bản lưu sẵn), để phiếu không "biến mất"
+ *  và tồn kho không nhảy về số cũ nếu lần tải lại ngay sau đó bị lỗi mạng */
+function baseApplySent(op){
+  if (!S.base) return;
+  if (op.op==='dtsave' || op.op==='dtdel') dtApplyToBase(op);
+  else { S.base.recent = S.base.recent || []; S.base.stock = S.base.stock || {}; applyOp(S.base, op, true); }
+  lsSet('cache', JSON.stringify({time:S.baseTime, data:S.base}));
 }
 function applyStock(d, g, mult){
   const sign = g.type==='NHAP' ? 1 : -1, kho = g.kho || '(Chưa rõ kho)';
@@ -617,7 +631,7 @@ async function processOutbox(){
         else if (op.op==='dtsave') await call('khoApi_saveDuTru', S.pin, op.payload);
         else if (op.op==='dtdel') await call('khoApi_deleteDuTru', S.pin, op.kind, op.key, op.user);
         else await call('khoApi_deletePhieu', S.pin, op.type, op.key, op.user);
-        if (op.op==='dtsave' || op.op==='dtdel') dtApplyToBase(op);   // giữ đơn/phiếu dự trữ trên máy tới khi tải lại (không bị “biến mất” giữa chừng)
+        baseApplySent(op);                                             // giữ phiếu/đơn vừa gửi trên máy tới khi tải lại (không bị “biến mất” giữa chừng)
         S.outbox = S.outbox.filter(o => o.qid !== op.qid); persistOutbox(); sentAny = true;
         S.net = 'ok';
       }catch(e){
@@ -1655,6 +1669,15 @@ function doneOrders(){
   });
   return Object.values(g).sort((a,b) => a.date<b.date ? 1 : a.date>b.date ? -1 : (dtKeyTime(a.key)<dtKeyTime(b.key) ? 1 : -1));
 }
+/** Tổng đã cân (số thực) và tổng đặt, gom theo đơn vị tính – vd "1.234,5 kg + 20 con" */
+function orderTotals(lines, all){
+  const act = {}, ord = {};
+  lines.forEach(l => { const u = l.unit || '', done = l.act!=='' && l.act!=null;
+    if (done){ const v = parseQty(l.act); act[u] = (act[u]||0) + (isNaN(v) ? 0 : (v||0)); }
+    if (done || all) ord[u] = (ord[u]||0) + (+l.ord || 0); });
+  const fmt = o => Object.keys(o).map(u => fmtNum(o[u])+(u?' '+u:'')).join(' + ');
+  return { act: fmt(act) || '0', ord: fmt(ord) || '0', ordAll: fmt((() => { const x = {}; lines.forEach(l => { const u = l.unit||''; x[u] = (x[u]||0) + (+l.ord||0); }); return x; })()) };
+}
 function orderCounts(lines){
   const c = {ok:0, lack:0, over:0, todo:0};
   lines.forEach(l => { if (l.act==='' || l.act==null) { c.todo++; return; } const v = parseQty(l.act); c[diffState(isNaN(v)?0:(v||0), l.ord).cls]++; });
@@ -1980,6 +2003,8 @@ function renderWeigh(){
     '<p class="muted" style="margin:0 2px 8px">'+esc(o.unit)+' · giao '+fmtDate(o.date)+(o.edit?' · <b style="color:var(--over)">đang sửa đơn đã lưu</b>':'')+'</p>'+
     '<div class="wsum"><div><b style="color:var(--ok)">'+c.ok+'</b>đủ</div><div><b style="color:var(--lack)">'+c.lack+'</b>thiếu</div>'+
       '<div><b style="color:var(--over)">'+c.over+'</b>dư</div><div><b style="color:#8a7aa6">'+c.todo+'</b>chưa cân</div></div>'+
+    (() => { const t = orderTotals(o.lines); return '<div class="wtot" id="wTot"><div class="l">TỔNG<br>ĐÃ CÂN</div><div class="v">'+esc(t.act)+
+      '<small>đặt cả đơn '+esc(t.ordAll)+' · đã cân '+(o.lines.length - c.todo)+'/'+o.lines.length+' món</small></div></div>'; })()+
     o.lines.map((l,i) => {
       const done = l.act!=='' && l.act!=null, v = done ? parseQty(l.act) : null, st = done ? diffState(v||0, l.ord) : null;
       const sub = (done ? (l.nsx ? 'NSX '+dd(l.nsx) : '<span class="nonsx">chưa ghi NSX</span>') : 'chưa cân')+
@@ -2042,8 +2067,8 @@ function orderMessage(o){
     if (l.nsx) s += ' · NSX '+dd(l.nsx);
     return s;
   });
-  const z = o.lines.filter(l => !(parseQty(l.act) > 0)).length;
-  return o.title+' – '+o.unit+' (giao '+dd(o.date)+')\n'+L.join('\n')+'\n=> '+c.ok+' đủ, '+(c.lack-z)+' thiếu, '+c.over+' dư'+(z ? ', '+z+' không giao' : '')+((o.user||S.user)?' · cân: '+(o.user||S.user):'');
+  const z = o.lines.filter(l => !(parseQty(l.act) > 0)).length, tt = orderTotals(o.lines, true);
+  return o.title+' – '+o.unit+' (giao '+dd(o.date)+')\n'+L.join('\n')+'\n=> '+c.ok+' đủ, '+(c.lack-z)+' thiếu, '+c.over+' dư'+(z ? ', '+z+' không giao' : '')+'\n=> Tổng đặt '+tt.ordAll+' · tổng thực '+tt.act+((o.user||S.user)?' · cân: '+(o.user||S.user):'');
 }
 function copyText(t){
   const fb = () => { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try{ document.execCommand('copy'); }catch(e){} a.remove(); };
@@ -2076,8 +2101,10 @@ async function orderImage(o){
     return {l, v, st, u, nl, sl, h: Math.max(84, 26 + nl.length*44 + sl.length*32)};
   });
   const c = {ok:0, lack:0, over:0, zero:0}; rows.forEach(r => c[r.v === 0 ? 'zero' : r.st.cls]++);
+  const tot = orderTotals(o.lines, true), units = [...new Set(o.lines.map(l => l.unit||''))];
+  const totH = 90;
   const headH = 40 + titleL.length*58 + 54 + 30, sumH = 110, thH = 56, footH = 80;
-  const H = headH + sumH + thH + rows.reduce((s2,r) => s2+r.h, 0) + footH;
+  const H = headH + sumH + thH + rows.reduce((s2,r) => s2+r.h, 0) + totH + footH;
   cv.width = W; cv.height = H;
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
   // đầu ảnh
@@ -2113,9 +2140,21 @@ async function orderImage(o){
     if (r.u){ g.font = fnt(400, 21); g.fillStyle = C.mute; g.fillText(r.u, xT, my+42); }
     y += r.h; g.fillStyle = C.line; g.fillRect(P, y-1, W-2*P, 1);
   });
+  // dòng TỔNG
+  g.fillStyle = '#f1ebfb'; g.fillRect(P, y, W-2*P, totH-14); g.fillStyle = C.dt2; g.fillRect(P, y, W-2*P, 3);
+  g.textAlign = 'left'; g.fillStyle = C.dt; g.font = fnt(800, 32); g.fillText('TỔNG', P+24, y+24);
+  if (units.length === 1){
+    const sa = o.lines.reduce((a,l) => a + (parseQty(l.act)||0), 0), so = o.lines.reduce((a,l) => a + (+l.ord||0), 0), st = diffState(sa, so);
+    g.textAlign = 'right'; g.font = fnt(600, 32); g.fillStyle = C.mute; g.fillText(fmtNum(so), xD, y+24);
+    g.font = fnt(800, 34); g.fillStyle = C.dt; g.fillText(fmtNum(sa), xT, y+22);
+    g.fillStyle = C[st.cls]; g.fillText(st.cls==='ok' ? '✓ đủ' : (st.d > 0 ? '+' : '−')+fmtNum(Math.abs(st.d)), xC, y+22);
+    if (units[0]){ g.font = fnt(400, 21); g.fillStyle = C.mute; g.fillText(units[0], xT, y+62); }
+  } else { g.textAlign = 'right'; g.font = fnt(700, 26); g.fillStyle = C.dt; g.fillText('đặt '+tot.ordAll+'  ·  thực '+tot.act, xC, y+28); }
+  y += totH;
   // chân ảnh
   const now = new Date();
   g.textAlign = 'center'; g.font = fnt(400, 22); g.fillStyle = '#9a9aa6';
+  y -= 14;
   g.fillText(RES_IMG.FOOT+' · lập lúc '+pad(now.getHours())+':'+pad(now.getMinutes())+' '+pad(now.getDate())+'/'+pad(now.getMonth()+1)+'/'+now.getFullYear(), W/2, y+28);
   return cv;
 }
