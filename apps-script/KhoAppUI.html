@@ -157,6 +157,10 @@
   .errbox{background:#ffebee;color:var(--red);border-radius:12px;padding:12px;white-space:pre-line;font-size:16px;margin-bottom:10px}
   .sum{font-size:16px;color:#37474f;margin:4px 0 0}
   .foot{text-align:center;margin-top:6px}
+  .btn-install{display:block;width:100%;margin:14px 0 4px;padding:14px 12px;border:0;border-radius:14px;background:var(--brand);color:#fff;font:inherit;font-size:19px;font-weight:800;box-shadow:0 3px 10px rgba(47,107,51,.3)}
+  .btn-install small{display:block;font-size:13px;font-weight:500;opacity:.9;margin-top:2px}
+  .inst{font-size:15px;line-height:1.5;background:#fff8e1;border-radius:10px;padding:10px 12px;margin:6px 0 0}
+  .inst.ok{background:#e8f5e9}
   .foot a{color:#455a64}
 
   /* ============ GIAO DIỆN A · THƯƠNG HIỆU XANH PHÚC XUÂN ============ */
@@ -768,6 +772,7 @@ function showHome(){
       '<button class="dtile" onclick="showOrders()"><div class="i">'+icon('scale',26)+'</div>Giao đơn'+(getOrders().length?'<small>'+getOrders().length+' đang cân</small>':'')+'</button>'+
       '<button class="dtile" onclick="showDtStock()"><div class="i">'+icon('box',26)+'</div>Tồn dự trữ</button>'+
     '</div>')+
+    installBtnHtml() +
     '<p class="muted foot">Đang dùng: <b>'+esc(S.user)+'</b> · <a href="#" onclick="showUserPicker();return false">đổi người</a> · <a href="#" onclick="showSyncInfo();return false">tình trạng gửi</a> · <a href="#" onclick="showDeviceSettings();return false">⚙️ cài đặt</a></p>';
   window.scrollTo(0,0);
 }
@@ -1186,6 +1191,41 @@ document.addEventListener('click', e => {
 /** rung nhẹ khi bấm phím (Android) */
 function kpVibMs(){ const v = lsGet('kp_vib'); return v === '' ? UI.KP_VIBRATE_DEFAULT : (+v || 0); }
 function kpBuzz(ms){ try{ const t = ms == null ? kpVibMs() : ms; if (t && navigator.vibrate) navigator.vibrate(t); }catch(e){} }
+/* =================== CÀI APP LÊN MÁY =================== *
+ * Chrome báo "cho cài" bằng sự kiện beforeinstallprompt → giữ lại, hiện nút CÀI APP ở trang chủ.
+ * KHÔNG gọi preventDefault: để Chrome vẫn tự hiện lời mời cài của nó. */
+let INSTALL_EVT = null;
+function isStandalone(){
+  try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true; }
+  catch(e){ return false; }
+}
+window.addEventListener('beforeinstallprompt', e => {
+  INSTALL_EVT = e;
+  try { if (S.screen === 'home') showHome(); } catch(x){}
+});
+window.addEventListener('appinstalled', () => {
+  INSTALL_EVT = null; toast('Đã cài app – mở bằng icon Kho PX trên màn hình');
+  try { if (S.screen === 'home') showHome(); } catch(x){}
+});
+function installApp(){
+  const e = INSTALL_EVT; if (!e) { showDeviceSettings(); return; }
+  e.prompt();
+  (e.userChoice || Promise.resolve({})).then(r => {
+    if (r && r.outcome === 'accepted') { INSTALL_EVT = null; try { if (S.screen === 'home') showHome(); } catch(x){} }
+  }).catch(()=>{});
+}
+function installBtnHtml(){
+  return (!INSTALL_EVT || isStandalone()) ? '' :
+    '<button class="btn-install" onclick="installApp()">📲 CÀI APP LÊN MÁY<small>Bấm 1 lần – lần sau mở bằng icon, không cần Chrome</small></button>';
+}
+function installInfoHtml(){
+  if (isStandalone()) return '<p class="inst ok">✅ Đang chạy như app đã cài.</p>';
+  if (INSTALL_EVT) return '<button class="btn-install" id="setInst">📲 CÀI APP LÊN MÁY</button>';
+  return '<p class="inst">Đang mở trong trình duyệt, Chrome chưa cho cài. Cách làm:<br>'+
+    '1. Xoá icon Kho cũ (có huy hiệu Chrome nhỏ ở góc) khỏi màn hình.<br>'+
+    '2. Mở <b>Chrome</b> (không mở từ Zalo), vào <b>phim10a4.github.io/kho</b>.<br>'+
+    '3. Chờ vài giây → bấm nút xanh <b>CÀI APP LÊN MÁY</b> ở trang chủ, hoặc lời mời cài của Chrome ở cuối màn hình.</p>';
+}
 /** ⚙️ Cài đặt riêng máy này (lưu trên điện thoại) */
 function showDeviceSettings(){
   const can = !!navigator.vibrate, cur = kpVibMs();
@@ -1194,7 +1234,9 @@ function showDeviceSettings(){
     (can ? '<div class="chips" id="vibChips">'+UI.KP_VIBRATE_LEVELS.map(l => '<button class="chip'+(l[1]===cur?' on':'')+'" data-ms="'+l[1]+'">'+l[0]+'</button>').join('')+'</div>'+
            '<p class="muted" style="margin-top:8px">Bấm thử từng mức để cảm nhận. Chỉ áp dụng cho máy này.</p>'
          : '<p class="muted">Máy này (hoặc trình duyệt này) không cho trang web rung – thường gặp trên iPhone.</p>')+
+    '<span class="lb" style="margin-top:14px">Cài app lên máy</span>'+installInfoHtml()+
     '<div class="acts"><button class="btn-blue" id="setOk">Xong</button></div>');
+  const ib = m.querySelector('#setInst'); if (ib) ib.onclick = () => { closeModal(); installApp(); };
   m.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => {
     lsSet('kp_vib', b.dataset.ms); kpBuzz(+b.dataset.ms);
     m.querySelectorAll('[data-ms]').forEach(x => x.classList.toggle('on', x===b));
