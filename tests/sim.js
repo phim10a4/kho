@@ -50,6 +50,17 @@ function fakeFetch(url, opt){
   d.querySelector('#pkList [data-p]').click(); ['1','2',',','5','+','3','='].forEach(k => w.kpKey(k));
   ok(JSON.stringify(w.eval('S').form.lines) === '[{"name":"Chả lụa","qty":"12,5+3"}]', 'Bàn phím + chọn hàng');
   w.closePicker();
+  // Sửa giữa phép tính: đặt con trỏ, chèn số, xoá, đổi dấu
+  { let got = null; w.openKeypad('Chả lụa', '', v => got = v);
+    ['1','2','+','5'].forEach(k => w.kpKey(k));
+    w.eval('KP.pos = 2'); w.kpKey('3');
+    const a1 = w.eval('KP.expr');
+    w.kpKey('⌫'); w.kpKey('×'); const a2 = w.eval('KP.expr');
+    w.eval('KP.pos = 0'); w.kpKey('→'); w.kpKey('→'); w.kpKey(','); w.kpKey('5'); const a3 = w.eval('KP.expr');
+    const caret = d.getElementById('kpCur'), prev = caret && caret.previousElementSibling;
+    w.kpKey('=');
+    ok(a1 === '123+5' && a2 === '12×5' && a3 === '12,5×5' && got === '12,5×5' && prev && prev.textContent === '5',
+      'Sửa giữa phép tính: chèn 3 → 123+5, xoá + đổi dấu → 12×5, thêm ,5 → 12,5×5 (con trỏ đúng chỗ)'); }
   NET = false; w.savePhieu(); await sleep(5); d.getElementById('cYes').click(); await sleep(50);
   ok(JSON.parse(w.localStorage.getItem('khoapp_outbox')).length === 1 && SHEET.length === 0, 'Mất mạng: phiếu nằm trong hàng chờ');
   ok(w.stockOf('Chả lụa','KHO ĐÔNG') === 22.5, 'Tồn trên máy đã trừ ngay (38 − 15,5)');

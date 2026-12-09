@@ -113,24 +113,23 @@
   .kp .hd .nm{flex:1;font-weight:800;font-size:19px}
   .kp .hd .nm .muted{display:block;font-weight:400}
   .kp .hd .cl{border:0;background:#d5d7db;border-radius:50%;width:42px;height:42px;font-size:19px}
-  /* màn số: 1 dòng, trượt ngang xem lại số đã cộng (giống máy tính điện thoại) */
-  .kp .disp{margin:8px 2px 6px;text-align:right}
-  .kp .disp .ex{font-size:var(--kpex,46px);font-weight:500;line-height:1.25;color:#212121;white-space:nowrap;overflow-x:auto;overflow-y:hidden;
-    scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:4px 2px;touch-action:pan-x}
+  /* màn số: 1 dòng ngay trên bàn phím, trượt ngang xem lại; bấm vào giữa để sửa */
+  .kp .disp{margin:2px 2px 4px;text-align:right}
+  .kp .disp .ex{font-size:38px;font-weight:500;line-height:1.3;color:#212121;white-space:nowrap;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:2px 2px;cursor:text}
   .kp .disp .ex::-webkit-scrollbar{display:none}
   .kp .disp .ex.fresh{color:#1565c0}
   .kp .disp .ex .ph{color:#9e9e9e}
-  .kp .disp .ex .cur{display:inline-block;width:3px;height:1em;background:#ff7a00;vertical-align:-.12em;margin-left:2px;animation:kpblink 1s steps(1) infinite}
-  .kp .disp .tot{font-size:30px;color:#6e6e6e;min-height:38px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .kp .disp .tot.hint{font-size:17px;white-space:normal;min-height:38px}
-  /* phím tròn */
-  .kp .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--kpgap,12px) 10px;justify-items:center}
-  .kp .grid button{border:0;border-radius:50%;width:100%;aspect-ratio:1/1;max-width:var(--kpk,86px);font-size:34px;font-weight:500;color:#212121;padding:0;
-    background:radial-gradient(circle at 50% 30%,#fdfdfd,#ececee 75%);box-shadow:0 4px 8px rgba(0,0,0,.10), inset 0 1px 0 #fff;font-family:inherit}
-  .kp .grid button:active{filter:brightness(.9)}
-  .kp .grid .op{background:radial-gradient(circle at 50% 30%,#e9e9ec,#d6d7db 75%);font-weight:300;font-size:40px}
-  .kp .grid .op[data-k="AC"],.kp .grid .op[data-k="%"]{font-weight:500;font-size:32px}
-  .kp .grid .eq{background:radial-gradient(circle at 50% 30%,#ffa54f,#ff7a00 75%);color:#fff;font-size:44px;font-weight:300}
+  .kp .disp .ex .cur{display:inline-block;width:3px;height:1em;background:#ff7a00;vertical-align:-.12em;margin:0 -1.5px;position:relative;animation:kpblink 1s steps(1) infinite}
+  .kp .disp .tot{font-size:24px;color:#6e6e6e;min-height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kp .disp .tot.hint{font-size:15px;white-space:normal}
+  /* phím gần tròn */
+  .kp .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .kp .grid button{border:0;border-radius:999px;height:var(--kpk,58px);font-size:27px;font-weight:600;color:#212121;padding:0;font-family:inherit;
+    background:linear-gradient(#fafafa,#ececec);box-shadow:0 2px 4px rgba(0,0,0,.12), inset 0 1px 0 #fff;-webkit-tap-highlight-color:transparent}
+  .kp .grid button:active{filter:brightness(.88);transform:scale(.97)}
+  .kp .grid .op{background:linear-gradient(#e2e3e6,#d3d5d9)}
+  .kp .grid .eq{background:linear-gradient(#ffa54f,#ff7a00);color:#fff}
   .kp .grid svg{display:block;margin:auto;pointer-events:none}
   .kp .msg{color:var(--red);font-weight:700;text-align:center;min-height:20px;font-size:15px;margin-bottom:4px}
   .kp .hint{text-align:center;color:#757575;font-size:13px;margin-top:10px}
@@ -349,7 +348,9 @@ const UI = {
   NEAR_LIMIT: 5,              // số món "gần giống" gợi ý khi tìm không thấy
   NEAR_MIN: 0.45,             // độ giống tối thiểu (0–1) để gợi ý
   UNIT_CHIPS: 10,             // số nút đơn vị tính hiện sẵn khi thêm món mới
-  NSX_RECENT: 2               // màn cân: số nút "ngày SX đã dùng trong đơn" hiện sẵn
+  NSX_RECENT: 2,              // màn cân: số nút "ngày SX đã dùng trong đơn" hiện sẵn
+  KP_VIBRATE_MS: 12,          // bàn phím: rung nhẹ mỗi lần bấm (0 = tắt; iPhone không hỗ trợ rung)
+  KP_KEY_H: 58                // bàn phím: chiều cao phím (px)
 };
 // Ảnh kết quả cân (gửi kế toán)
 const RES_IMG = {
@@ -1038,7 +1039,7 @@ const KP_KEYS = [['AC','op'],['%','op'],['⌫','op'],['÷','op'],
                  ['1',''],['2',''],['3',''],['+','op'],
                  ['00',''],['0',''],[',',''],['=','eq']];
 /* dấu phép tính vẽ nét mảnh, to (giống máy tính điện thoại) */
-const KP_SVG = d => '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
+const KP_SVG = d => '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
 const KP_ICON = {
   '÷': KP_SVG('<path d="M5 12h14"/><circle cx="12" cy="6.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="17.5" r="1.3" fill="currentColor" stroke="none"/>'),
   '×': KP_SVG('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
@@ -1052,6 +1053,7 @@ function openKeypad(name, init, onOk, opt){
   const f = S.form;
   opt = opt || null;
   KP = { name, expr: String(init||''), fresh: !!init, onOk, opt, nsx: opt ? (opt.nsx||'') : '', mode:'qty', nb:'' };
+  KP.pos = KP.expr.length;                                  // vị trí con trỏ trong phép tính
   const ton = !opt && f && f.kho ? tonForForm(name) : null;
   const sub = opt ? opt.sub : 'Đơn vị: '+esc(unitOf(name)||'?')+(ton!==null?' · '+(isDtType(f.type)?'Dự trữ ':'Tồn ')+esc(f.kho)+': '+fmtNum(ton):'');
   const weigh = opt && opt.ord != null;
@@ -1059,20 +1061,22 @@ function openKeypad(name, init, onOk, opt){
     '<div class="kp-bg" id="kpBg"><div class="kp">'+
       '<div class="hd"><div class="nm">'+esc(name)+'<span class="muted">'+sub+'</span></div>'+
       '<button class="cl" onclick="closeKeypad()">✕</button></div>'+
+      (weigh ? '<div class="nsx" id="kpNsx"></div>' : '')+
       '<div class="disp" id="kpDisp"><div class="ex" id="kpEx"></div><div class="tot" id="kpTot"></div></div>'+
-      (weigh ? '<div class="diff" id="kpDiff"></div><div class="nsx" id="kpNsx"></div>' : '')+
+      (weigh ? '<div class="diff" id="kpDiff"></div>' : '')+
       '<div class="msg" id="kpMsg"></div>'+
       '<div class="grid">'+KP_KEYS.map(k => '<button class="'+k[1]+'" data-k="'+k[0]+'" aria-label="'+k[0]+'">'+(KP_ICON[k[0]]||k[0])+'</button>').join('')+'</div>'+
       (weigh ? '<div class="acts2"><button class="du" id="kpDu">ĐỦ ('+fmtNum(opt.ord)+')</button><button class="ok" id="kpOk">LƯU SỐ NÀY</button></div>'
              : '<div class="hint">Bấm <b>=</b> để xong</div>')+
     '</div></div>';
   kpSize(weigh);
-  $('kpWrap').querySelectorAll('[data-k]').forEach(b => b.onclick = () => kpKey(b.dataset.k));
+  $('kpWrap').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kpBuzz(); kpKey(b.dataset.k); });
+  $('kpEx').addEventListener('click', kpTapExpr);
   $('kpBg').addEventListener('click', e => { if (e.target.id==='kpBg') closeKeypad(); });
   if (weigh){
-    $('kpDu').onclick = () => { if (KP.mode==='nsx' && !kpNsxDone()) return; KP.expr = toVN(String(opt.ord)); KP.fresh = false; kpKey('='); };
-    $('kpOk').onclick = () => { if (KP.mode==='nsx' && !kpNsxDone()) return; kpKey('='); };
-    $('kpDisp').onclick = () => { if (KP.mode==='nsx' && kpNsxDone()) kpRender(); };
+    $('kpDu').onclick = () => { kpBuzz(); if (KP.mode==='nsx' && !kpNsxDone()) return; KP.expr = toVN(String(opt.ord)); KP.fresh = false; kpKey('='); };
+    $('kpOk').onclick = () => { kpBuzz(); if (KP.mode==='nsx' && !kpNsxDone()) return; kpKey('='); };
+    $('kpDisp').addEventListener('click', () => { if (KP.mode==='nsx' && kpNsxDone()) kpRender(); });
     kpRenderNsx();
   }
   kpRender();
@@ -1136,51 +1140,64 @@ function kpNsxKey(k){
   else if (k==='='){ if (kpNsxDone()) kpRender(); return; }
   kpRenderNsx(); kpRender();
 }
-/** cỡ phím tròn: to nhất có thể mà vẫn vừa màn hình (máy thấp thì phím nhỏ lại) */
+/** cỡ phím: mặc định UI.KP_KEY_H; máy màn hình thấp thì phím thấp lại cho vừa */
 function kpSize(weigh){
   const kp = document.querySelector('#kpWrap .kp'); if (!kp) return;
-  const H = window.innerHeight || 800, fixed = weigh ? 420 : 250;      // chiều cao phần ngoài lưới phím
-  const k = Math.max(52, Math.min(86, Math.floor((H - fixed - 4*10) / 5)));
-  kp.style.setProperty('--kpk', k+'px');
-  kp.style.setProperty('--kpgap', (k < 70 ? 8 : 12)+'px');
-  kp.style.setProperty('--kpex', (k < 70 ? 38 : 46)+'px');
+  const H = window.innerHeight || 800, fixed = weigh ? 390 : 230;
+  kp.style.setProperty('--kpk', Math.max(46, Math.min(UI.KP_KEY_H, Math.floor((H - fixed - 40) / 5)))+'px');
+}
+/** rung nhẹ khi bấm phím (Android) */
+function kpBuzz(){ try{ if (UI.KP_VIBRATE_MS && navigator.vibrate) navigator.vibrate(UI.KP_VIBRATE_MS); }catch(e){} }
+/** bấm vào giữa phép tính → đặt con trỏ ở đó để sửa */
+function kpTapExpr(ev){
+  if (!KP || KP.mode==='nsx' || !KP.expr) return;
+  ev.stopPropagation();
+  const ch = ev.target.closest ? ev.target.closest('[data-i]') : null;
+  let pos = KP.expr.length;
+  if (ch){ const i = +ch.dataset.i, r = ch.getBoundingClientRect(); pos = ev.clientX < r.left + r.width/2 ? i : i+1; }
+  KP.pos = pos; KP.fresh = false; KP.keepScroll = true; kpRender();
 }
 function closeKeypad(){ $('kpWrap').innerHTML=''; KP=null; }
 function kpKey(k){
   if (!KP) return;
   if (KP.mode==='nsx') return kpNsxKey(k);
-  let e = KP.expr;
+  if (k==='←' || k==='→'){ KP.fresh = false; KP.pos = Math.max(0, Math.min(KP.expr.length, KP.pos + (k==='←'?-1:1))); return kpRender(); }
+  if (KP.fresh && KP.pos !== KP.expr.length) KP.fresh = false;
+  // phần trước con trỏ (e) được sửa như gõ ở cuối; phần sau con trỏ (rest) giữ nguyên
+  let e = KP.expr.slice(0, KP.pos), rest = KP.expr.slice(KP.pos);
   const OPS = '+−×÷';
   $('kpMsg').textContent = '';
   const last = e.slice(-1);
-  const curNum = () => e.split(/[+−×÷]/).pop();          // số đang gõ (có thể kèm %)
+  const headNum = rest.split(/[+−×÷]/)[0];               // phần số nằm sau con trỏ
+  const curNum = () => e.split(/[+−×÷]/).pop() + headNum; // số đang sửa (có thể kèm %)
   if (/^\d$/.test(k) || k==='00'){
-    if (KP.fresh){ e=''; KP.fresh=false; }
+    if (KP.fresh){ e=''; rest=''; KP.fresh=false; }
     const p = curNum();
     if (p.indexOf('%')>=0) return;                       // sau % chỉ được bấm phép tính
     if ((p.split(',')[1]||'').length >= 3) return;      // tối đa 3 số lẻ
     if (k==='00' && (p==='' || p==='0')) k = '0';
-    if (p==='0' && k!==',') e = e.slice(0,-1);          // bỏ số 0 thừa ở đầu
+    if (p==='0' && k!==',' && /0$/.test(e)) e = e.slice(0,-1);   // bỏ số 0 thừa ở đầu
     e += k;
   } else if (k===','){
-    if (KP.fresh){ e=''; KP.fresh=false; }
+    if (KP.fresh){ e=''; rest=''; KP.fresh=false; }
     const p = curNum();
     if (p.indexOf(',')>=0 || p.indexOf('%')>=0) return;
-    e += (p==='' ? '0,' : ',');
+    e += (e.split(/[+−×÷]/).pop()==='' ? '0,' : ',');
   } else if (OPS.indexOf(k)>=0){
     KP.fresh = false;
     if (!e) return;
     if (last===',') e = e.slice(0,-1);
     if (OPS.indexOf(e.slice(-1))>=0) e = e.slice(0,-1);  // đổi phép tính
+    if (OPS.indexOf(rest[0])>=0) rest = rest.slice(1);    // sau con trỏ đã có dấu → thay dấu đó
     e += k;
   } else if (k==='%'){
     KP.fresh = false;
-    if (!/\d/.test(last)) return;
+    if (!/\d/.test(last) || /^[\d,]/.test(rest)) return;
     e += '%';
   } else if (k==='⌫'){ KP.fresh=false; e = e.slice(0,-1); }
-  else if (k==='AC'){ KP.fresh=false; e = ''; }
+  else if (k==='AC'){ KP.fresh=false; e = ''; rest = ''; }
   else if (k==='='){
-    e = e.replace(/[+−×÷,]+$/,'');
+    e = (e + rest).replace(/[+−×÷,]+$/,'');
     const v = parseQty(e);
     if (v===null && KP.opt && KP.opt.allowEmpty){ const cb = KP.onOk; closeKeypad(); cb('', ''); return; }   // để trống = trở về "chưa cân"
     if (v===null){ $('kpMsg').textContent = 'Chưa nhập số lượng'; return; }
@@ -1188,13 +1205,19 @@ function kpKey(k){
     if (v < 0 || (v===0 && !(KP.opt && KP.opt.allowZero))){ $('kpMsg').textContent = 'Số lượng phải lớn hơn 0'; return; }
     const cb = KP.onOk, nsx = KP.nsx; closeKeypad(); cb(e, nsx); return;
   }
-  KP.expr = e; kpRender();
+  KP.expr = e + rest; KP.pos = e.length; kpRender();
 }
 function kpRender(){
   const ex = $('kpEx'); if (!ex) return;
   ex.className = 'ex' + (KP.fresh ? ' fresh' : '');
-  ex.innerHTML = KP.expr ? esc(KP.expr)+(KP.fresh || KP.mode==='nsx' ? '' : '<span class="cur"></span>') : '<span class="ph">0</span>';
-  ex.scrollLeft = ex.scrollWidth;                         // luôn thấy số mới nhất; trượt sang trái để xem số cũ
+  const cur = KP.fresh || KP.mode==='nsx' ? '' : '<span class="cur" id="kpCur"></span>';
+  ex.innerHTML = KP.expr ? [...KP.expr].map((c, i) => (i===KP.pos ? cur : '')+'<span data-i="'+i+'">'+esc(c)+'</span>').join('')+(KP.pos>=KP.expr.length ? cur : '')
+                         : '<span class="ph">0</span>';
+  // giữ con trỏ trong tầm nhìn: gõ ở cuối → cuộn tới cuối; sửa ở giữa → chỉ cuộn khi con trỏ khuất
+  const c = $('kpCur');
+  if (!c || KP.pos >= KP.expr.length && !KP.keepScroll) ex.scrollLeft = ex.scrollWidth;
+  else if (c.offsetLeft < ex.scrollLeft + 10 || c.offsetLeft > ex.scrollLeft + ex.clientWidth - 10) ex.scrollLeft = c.offsetLeft - ex.clientWidth/2;
+  KP.keepScroll = false;
   const v = parseQty(KP.expr.replace(/[+−×÷,]+$/,''));
   const u = KP.opt && KP.opt.unit != null ? KP.opt.unit : unitOf(KP.name);
   const pv = KP.mode==='nsx' ? parseNsx(KP.nb) : '';
@@ -1212,7 +1235,7 @@ function kpRender(){
 }
 document.addEventListener('keydown', e => {
   if (!KP) return;
-  const map = {'Enter':'=','=':'=','Backspace':'⌫','.':',',',':',','+':'+','-':'−','*':'×','x':'×','/':'÷','%':'%','Escape':'X','Delete':'AC'};
+  const map = {'ArrowLeft':'←','ArrowRight':'→','Enter':'=','=':'=','Backspace':'⌫','.':',',',':',','+':'+','-':'−','*':'×','x':'×','/':'÷','%':'%','Escape':'X','Delete':'AC'};
   const k = /^\d$/.test(e.key) ? e.key : map[e.key];
   if (!k) return;
   e.preventDefault();
