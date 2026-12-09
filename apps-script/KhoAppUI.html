@@ -342,7 +342,7 @@
 <script>
 /* =================== CONFIG (giao diện) =================== */
 /* Số phiên bản hiện ở trang chủ + ⚙️ cài đặt. MỖI LẦN PHÁT HÀNH: tăng số này VÀ VERSION trong sw.js (phải khớp, test kiểm). */
-const APP_VERSION = 'v17';
+const APP_VERSION = 'v18';
 const UI = {
   LS_PREFIX: 'khoapp_',       // tiền tố lưu trên máy
   RETRY_SEC: 20,              // mất mạng: thử gửi lại sau mỗi 20 giây
@@ -1768,7 +1768,7 @@ function openNewOrder(){
     '<div class="card"><span class="lb" id="noCnt">Món trong đơn</span><div id="noPrev"></div></div>';
   const save = () => lsSet('order_draft', JSON.stringify(NO));
   document.querySelectorAll('#noUnit [data-u]').forEach(b => b.onclick = () => { NO.unit = b.dataset.u; save();
-    document.querySelectorAll('#noUnit .chip').forEach(x => x.classList.toggle('on', x===b)); });
+    document.querySelectorAll('#noUnit .chip').forEach(x => x.classList.toggle('on', x===b)); renderNewOrder(); });
   $('noDate').onchange = e => { NO.date = e.target.value; save(); };
   $('noTitle').oninput = e => { NO.title = e.target.value; NO.titleTyped = true; save(); };
   $('noText').oninput = e => { NO.text = e.target.value; save(); renderNewOrder(); };
@@ -1782,42 +1782,80 @@ function openNewOrder(){
   $('cancelBtn').textContent = 'Huỷ'; $('saveBtn').onclick = createOrder; $('saveBtn').style.background = 'var(--dt-grad)';
   renderNewOrder(); window.scrollTo(0,0);
 }
+/* ---- Ghép tên trên đơn → tên có sẵn ----
+ * Thứ tự: (1) đã chọn tay trong đơn này  (2) app ĐÃ NHỚ lần chọn trước (theo đơn vị, lưu trên máy: khoapp_name_map)
+ *         (3) TỰ GHÉP vào hàng riêng của đơn vị (tên có chữ đơn vị, vd "Vịt BLP" cho "Vịt CĐ" của BLP)  (4) trùng tên y hệt. */
+function nameMap(){ try { return JSON.parse(lsGet('name_map') || '{}') || {}; } catch(e){ return {}; } }
+function mapKey(unit, raw){ return norm(unit) + '|' + norm(raw); }
+function rememberName(unit, raw, name){
+  const m = nameMap(); m[mapKey(unit, raw)] = name; lsSet('name_map', JSON.stringify(m));
+}
+function recallName(unit, raw){ return nameMap()[mapKey(unit, raw)] || ''; }
+function unitTok(u){ const nu = norm(u); return {flat: nu.replace(/\s/g,''), d: (nu.match(/\d+/)||[])[0] || ''}; }
+/** món là hàng riêng của đơn vị u: tên có chữ đơn vị (BLP, LĐ 146 / 146…) */
+function isUnitItem(it, u){
+  if (!u || !it) return false; const t = unitTok(u);
+  return (t.flat.length >= 2 && it.n.replace(/\s/g,'').indexOf(t.flat) >= 0) || (!!t.d && new RegExp('(^|\\D)'+t.d+'(\\D|$)').test(it.n));
+}
+/** phần tên còn lại sau khi bỏ chữ đơn vị: "Đùi bò BLP" → ["dui","bo"] */
+function coreWords(it, u){
+  const t = unitTok(u), uw = norm(u).split(' ');
+  return it.n.split(' ').filter(w => w && uw.indexOf(w) < 0 && w !== t.flat && w !== t.d && !(t.d && w === ('ld'+t.d)));
+}
+/** tự ghép: món của đơn vị có TẤT CẢ chữ (trừ chữ đơn vị) nằm trong tên trên đơn; nhiều món khớp → lấy món nhiều chữ nhất, hoà thì thôi */
+function autoUnitItem(raw, u){
+  if (!u) return null;
+  const rw = norm(raw).split(' '); let best = null, bs = 0, tie = false;
+  DT_ITEMS.forEach(it => { if (!isUnitItem(it, u)) return; const cw = coreWords(it, u);
+    if (!cw.length || !cw.every(w => rw.indexOf(w) >= 0)) return;
+    if (cw.length > bs){ best = it; bs = cw.length; tie = false; } else if (cw.length === bs) tie = true; });
+  return tie ? null : best;
+}
 function newOrderLines(){
   const p = parseOrderText(NO.text);
   return {title:p.title, lines:p.lines.filter(l => NO.fix[l.raw] !== '').map(l => {
-    const fixed = NO.fix[l.raw];
-    const it = fixed ? DT_BY_NAME[fixed] || {name:fixed} : DT_ITEMS.find(x => x.n === norm(l.raw));
-    const name = it ? it.name : l.raw;
+    let name = '', src = '';
+    if (NO.fix[l.raw]) { name = NO.fix[l.raw]; src = 'fix'; }
+    else if ((name = recallName(NO.unit, l.raw))) src = 'nho';
+    else { const a = autoUnitItem(l.raw, NO.unit), ex = DT_ITEMS.find(x => x.n === norm(l.raw));
+      if (a) { name = a.name; src = a === ex ? '' : 'tu'; } else name = ex ? ex.name : l.raw; }
+    const it = DT_BY_NAME[name];
     const q = NO.qfix && NO.qfix[l.raw];
-    return {raw:l.raw, name, known: !!it, unit: l.unit || (it && it.unit) || unitOf(name) || 'kg', ord: q > 0 ? q : l.qty, qfixed: q > 0,
+    return {raw:l.raw, name, src, known: !!it, unit: l.unit || (it && it.unit) || unitOf(name) || 'kg', ord: q > 0 ? q : l.qty, qfixed: q > 0,
       chk: !!(NO.ocr && NO.ocr.text === NO.text && NO.ocr.bad[norm(l.raw)] && !(q > 0))};
   })};
 }
 function renderNewOrder(){
   const box = $('noPrev'); if (!box) return;
-  const p = newOrderLines();
-  if (p.title && !NO.titleTyped && !NO.title){ $('noTitle').value = p.title; NO.title = p.title; }
-  if (!NO.unit && (NO.title || p.title)){
-    const t = norm(NO.title || p.title);
+  const pt = parseOrderText(NO.text).title;     // đoán tên đơn + đơn vị TRƯỚC, để ghép tên theo đúng đơn vị
+  if (pt && !NO.titleTyped && !NO.title){ $('noTitle').value = pt; NO.title = pt; }
+  if (!NO.unit && (NO.title || pt)){
+    const t = norm(NO.title || pt);
     const u = S.dt.units.find(u => t.indexOf(norm(u)) >= 0 || ((norm(u).match(/\d+/)||[])[0] && t.indexOf((norm(u).match(/\d+/))[0]) >= 0));
     if (u){ NO.unit = u; document.querySelectorAll('#noUnit .chip').forEach(x => x.classList.toggle('on', x.dataset.u===u)); }
   }
+  const p = newOrderLines();
   lsSet('order_draft', JSON.stringify(NO));
   $('noCnt').textContent = 'Món trong đơn' + (p.lines.length ? ' ('+p.lines.length+')' : '');
   const nNew = p.lines.filter(l => !l.known).length;
   renderOcrNote(p);
-  box.innerHTML = p.lines.length ? (nNew ? '<div class="dt-note">Món có nhãn <span class="tag-new">MỚI</span> là tên chưa từng có ở hàng dự trữ. Bấm vào để chọn tên có sẵn nếu là cùng một món.</div>' : '')+
+  box.innerHTML = p.lines.length ? (nNew ? '<div class="dt-note">Món có nhãn <span class="tag-new">MỚI</span> là tên chưa từng có ở hàng dự trữ. Bấm vào để chọn tên có sẵn nếu là cùng một món – app sẽ <b>nhớ</b> cho các đơn sau.</div>' : '')+
     p.lines.map((l,i) => '<div class="pv'+(l.chk?' bad':'')+'" data-i="'+i+'"><div class="n">'+esc(l.name)+(l.known?'':' <span class="tag-new">MỚI</span>')+(l.chk?' <span class="tag-chk">⚠ XEM LẠI SỐ</span>':'')+(l.qfixed?' <span class="muted">(đã sửa số)</span>':'')+
-      (l.name!==l.raw?'<small>trên đơn: '+esc(l.raw)+'</small>':'')+'</div><div class="q">'+fmtNum(l.ord)+' '+esc(l.unit)+'</div></div>').join('')
+      (l.name!==l.raw?'<small>trên đơn: '+esc(l.raw)+({nho:' · <b>đã nhớ</b>', tu:' · <b>tự ghép theo '+esc(NO.unit)+'</b>'}[l.src]||'')+'</small>':'')+'</div><div class="q">'+fmtNum(l.ord)+' '+esc(l.unit)+'</div></div>').join('')
     : '<p class="empty-note">Chưa đọc được món nào. Dán bảng đơn vào ô phía trên.</p>';
   box.querySelectorAll('[data-i]').forEach(r => r.onclick = () => fixOrderName(p.lines[+r.dataset.i]));
   $('saveBtn').textContent = 'TẠO ĐƠN' + (p.lines.length ? ' ('+p.lines.length+' món)' : '');
 }
 function fixOrderName(l){
   // Gợi ý sẵn vài tên giống; KHÔNG đủ giống thì vẫn có ô tìm để chọn bất kỳ món nào trong danh mục / dự trữ.
-  const near = nearItems(l.raw, UI.FIX_NEAR, 0.2, DT_ITEMS).filter(it => it.name !== l.name);
+  // hàng riêng của đơn vị (vd "… BLP") lên đầu
+  const ui = NO.unit ? DT_ITEMS.filter(it => isUnitItem(it, NO.unit)) : [];
+  const nr = norm(l.raw), uNear = ui.map(it => ({it, s: similar(nr, coreWords(it, NO.unit).join(' '))})).filter(r => r.s >= 0.15)
+    .sort((a,b) => b.s - a.s).map(r => r.it);
+  const near = uNear.concat(nearItems(l.raw, UI.FIX_NEAR, 0.2, DT_ITEMS)).filter((it,i,arr) => it.name !== l.name && arr.indexOf(it) === i).slice(0, UI.FIX_NEAR);
+  const unitFirst = arr => arr.filter(it => isUnitItem(it, NO.unit)).concat(arr.filter(it => !isUnitItem(it, NO.unit)));
   const btn = it => '<button class="userbtn fxn" data-n="'+esc(it.name)+'">'+esc(it.name)+
-    ' <span class="muted">'+(it.unit?'('+esc(it.unit)+')':'')+(it.dt?' · đã có ở dự trữ':'')+'</span></button>';
+    ' <span class="muted">'+(it.unit?'('+esc(it.unit)+')':'')+(isUnitItem(it, NO.unit)?' · hàng '+esc(NO.unit):'')+(it.dt?' · đã có ở dự trữ':'')+'</span></button>';
   const m = modal('<h2>'+esc(l.raw)+'</h2><p class="muted">Trên đơn ghi: '+esc(l.raw)+' · '+fmtNum(l.ord)+' '+esc(l.unit)+
       (l.name!==l.raw?'<br>Đang dùng tên: <b>'+esc(l.name)+'</b>':'')+'</p>'+
     '<span class="lb">Chọn đúng món có sẵn</span>'+
@@ -1826,17 +1864,18 @@ function fixOrderName(l){
     '<span class="lb">Số lượng đặt ('+esc(l.unit)+')</span><div class="row2"><input class="txt" id="fxQ" inputmode="decimal" value="'+esc(toVN(String(l.ord)))+'" autocomplete="off" style="font-size:22px;font-weight:800">'+
       '<button class="btn-blue" style="background:var(--dt);border:0;border-radius:12px;color:#fff;font-weight:800;padding:0 18px;white-space:nowrap;flex:0 0 auto" id="fxQok">LƯU SỐ</button></div>'+
     (NO_IMG ? '<button class="userbtn" style="font-size:16px" id="fxImg">🖼 Xem ảnh đơn để so</button>' : '')+
-    '<div class="acts"><button class="btn-red" id="fxDel">Bỏ dòng này</button><button class="btn-gray" id="fxKeep">'+(l.known && !NO.fix[l.raw] ? 'Đóng' : 'Giữ tên như đơn')+'</button></div>');
+    '<div class="acts"><button class="btn-red" id="fxDel">Bỏ dòng này</button><button class="btn-gray" id="fxKeep">'+(l.name === l.raw ? 'Đóng' : 'Giữ tên như đơn')+'</button></div>');
   const list = m.querySelector('#fxL');
   const show = () => {
     const q = norm(m.querySelector('#fxS').value), w = q.split(' ').filter(Boolean);
-    const arr = !w.length ? near : DT_ITEMS.filter(it => w.every(x => it.n.indexOf(x) >= 0)).slice(0, UI.FIX_MAX);
+    const arr = !w.length ? near : unitFirst(DT_ITEMS.filter(it => w.every(x => it.n.indexOf(x) >= 0))).slice(0, UI.FIX_MAX);
     list.innerHTML = arr.length ? (!w.length ? '<p class="muted" style="margin:6px 0 2px">Tên gần giống:</p>' : '')+arr.map(btn).join('')
       : '<p class="muted" style="margin:8px 0">'+(w.length ? 'Không thấy món nào có chữ “'+esc(m.querySelector('#fxS').value)+'”. Thử gõ ít chữ hơn.' : 'Gõ vào ô trên để tìm món có sẵn.')+'</p>';
-    list.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { NO.fix[l.raw] = b.dataset.n; closeModal(); renderNewOrder(); toast('Đã đổi thành: '+b.dataset.n); });
+    list.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { NO.fix[l.raw] = b.dataset.n; rememberName(NO.unit, l.raw, b.dataset.n);
+      closeModal(); renderNewOrder(); toast('Đã đổi thành: '+b.dataset.n+' (app sẽ nhớ)'); });
   };
   m.querySelector('#fxS').oninput = show; show();
-  m.querySelector('#fxKeep').onclick = () => { delete NO.fix[l.raw]; closeModal(); renderNewOrder(); };
+  m.querySelector('#fxKeep').onclick = () => { if (l.name !== l.raw){ NO.fix[l.raw] = l.raw; rememberName(NO.unit, l.raw, l.raw); } closeModal(); renderNewOrder(); };
   m.querySelector('#fxQok').onclick = () => { const v = numVN(m.querySelector('#fxQ').value) || Number(String(m.querySelector('#fxQ').value).replace(',','.'));
     if (!(v > 0)){ toast('Số lượng chưa đúng', true); return; } NO.qfix[l.raw] = Math.round(v*1000)/1000; closeModal(); renderNewOrder(); toast('Đã sửa: '+fmtNum(v)+' '+l.unit); };
   if (m.querySelector('#fxImg')) m.querySelector('#fxImg').onclick = () => { closeModal(); showOrderPhoto(() => fixOrderName(l)); };

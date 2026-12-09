@@ -9,7 +9,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'),'utf8');
 // ---- máy chủ giả có lưu dữ liệu ----
 const DB = { phieu:[], dt:{units:['BLP','LĐ 146','LĐ 955'], nhap:[], giao:[]} };
 const fx = () => ({ settings:{users:['Hoàng','Lan'],reasons:['Giao khách'],needPin:false,title:'KHO PHÚC XUÂN',dtUsers:['Hoàng']},
-  items:[['Cá thu','kg','CÁ'],['Chả lụa','kg','CHẾ BIẾN SẴN'],['Xúc xích gà','kg','CHẾ BIẾN SẴN']],
+  items:[['Cá thu','kg','CÁ'],['Chả lụa','kg','CHẾ BIẾN SẴN'],['Xúc xích gà','kg','CHẾ BIẾN SẴN'],['Gà BLP','kg','BLP'],['Vịt BLP','kg','BLP'],['Đùi bò BLP','kg','BLP'],['Chả lụa BLP','kg','BLP'],['Bò BLP','kg','BLP']],
   stock:{'Chả lụa':{'KHO ĐÔNG':38}}, recent: DB.phieu.map(x => x), khos:['KHO KHÔ','KHO ĐÔNG','KHO 19'], dutru: JSON.parse(JSON.stringify(DB.dt)) });
 const CALLS = [];
 const api = {
@@ -104,17 +104,30 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
   await tap('.big2 button', {wait:500});
   await p.fill('#noText', 'ĐƠN BLP TEST\nGà loại I CĐ 200\nChả lụa 50\nCá thu 30'); await p.dispatchEvent('#noText', 'input'); await p.waitForTimeout(300);
   if (await p.$('#noUnit [data-u="BLP"]')) await tap('#noUnit [data-u="BLP"]');
-  // chạm món MỚI → tìm và chọn món có sẵn (tên trên đơn khác xa tên danh mục)
-  if (process.env.SHOT2) await p.screenshot({path: process.env.SHOT2.replace('.png','_0.png')});
+  // tự ghép theo đơn vị BLP: "Gà loại I CĐ" → Gà BLP, "Chả lụa" → Chả lụa BLP
+  const rowTxt = i => p.textContent('#noPrev [data-i="'+i+'"]');
+  ok(/Gà BLP/.test(await rowTxt(0)) && /tự ghép theo BLP/.test(await rowTxt(0)), 'Chọn BLP → "Gà loại I CĐ" tự ghép thành Gà BLP');
+  ok(/Chả lụa BLP/.test(await rowTxt(1)), 'Chọn BLP → "Chả lụa" ưu tiên Chả lụa BLP');
+  // chạm món → tìm và chọn món có sẵn
+  if (process.env.SHOT2) { const keep = await ev(() => NO.text);
+    await ev(() => { NO.text = 'ĐƠN BLP\nChả lụa\tkg\t26\nĐùi bò CĐ Việt\tkg\t160\nGà loại I CĐ\tkg\t285\nTôm the 60-80 CĐ\tkg\t15\nVịt CĐ\tkg\t183'; renderNewOrder(); });
+    await p.locator('#noPrev').scrollIntoViewIfNeeded(); await p.screenshot({path: process.env.SHOT2.replace('.png','_0.png')});
+    await p.evaluate(k => { NO.text = k; renderNewOrder(); }, keep); }
   await tap('#noPrev [data-i="0"]', {wait:400});
-  ok(!!(await p.$('.modal #fxS')), 'Chạm món MỚI → mở hộp có ô tìm món có sẵn');
+  ok(!!(await p.$('.modal #fxS')), 'Chạm món → mở hộp có ô tìm món có sẵn');
+  await p.fill('#fxS', 'ga'); await p.waitForTimeout(200);
+  ok(await p.locator('#fxL [data-n]').first().getAttribute('data-n')==='Gà BLP', 'Gõ "ga" → hàng BLP đứng đầu danh sách');
   await p.fill('#fxS', 'xuc'); await p.waitForTimeout(200);
   if (process.env.SHOT2) await p.screenshot({path: process.env.SHOT2});
   ok(await p.locator('#fxL [data-n="Xúc xích gà"]').count()===1, 'Gõ "xuc" → thấy Xúc xích gà');
   await tap('#fxL [data-n="Xúc xích gà"]', {wait:400});
-  ok(/Xúc xích gà/.test(await p.textContent('#noPrev [data-i="0"]')) && !/MỚI/.test(await p.textContent('#noPrev [data-i="0"]')), 'Chọn → dòng đổi thành Xúc xích gà, hết nhãn MỚI');
+  ok(/Xúc xích gà/.test(await rowTxt(0)) && !/MỚI/.test(await rowTxt(0)), 'Chọn → dòng đổi thành Xúc xích gà, hết nhãn MỚI');
+  await ev(() => { NO.fix = {}; renderNewOrder(); });
+  ok(/Xúc xích gà/.test(await rowTxt(0)) && /đã nhớ/.test(await rowTxt(0)), 'App NHỚ: đơn sau "Gà loại I CĐ" tự thành Xúc xích gà');
   await tap('#noPrev [data-i="0"]', {wait:400}); await tap('#fxKeep', {wait:400});
-  ok(/Gà loại I CĐ/.test(await p.textContent('#noPrev [data-i="0"]')), 'Giữ tên như đơn → trở lại tên cũ');
+  ok(/Gà loại I CĐ/.test(await rowTxt(0)), 'Giữ tên như đơn → trở lại tên trên đơn (và nhớ luôn)');
+  await ev(() => { NO.fix = {}; renderNewOrder(); });
+  ok(/Gà loại I CĐ/.test(await rowTxt(0)) && !/Gà BLP/.test(await rowTxt(0)), 'Đã nhớ "giữ tên" → không tự ghép lại');
   await tap('#saveBtn', {wait:500}); if (await p.$('#cYes')) await tap('#cYes', {wait:500});
   ok(await screen()==='weigh', 'Tạo đơn → màn cân ('+await screen()+')');
   ok(/TỔNG/.test(await p.textContent('#main')) && /0 kg|0$/.test(await p.textContent('#wTot')), 'Có ô TỔNG ĐÃ CÂN = 0 lúc đầu');
