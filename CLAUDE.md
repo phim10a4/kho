@@ -76,7 +76,7 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 ## 7. Tính năng hiện có (bản web v3 / Apps Script – xem lịch sử deploy)
 - Trang chủ: logo, người dùng, trạng thái đồng bộ, thống kê hôm nay (phiếu nhập/xuất, số mặt hàng còn tồn), 4 ô: Nhập / Xuất / Tồn kho / Phiếu đã ghi.
 - Phiếu: Ngày + Kho (select) cùng hàng → danh sách món → **+ THÊM HÀNG** mở màn chọn hàng toàn trang (chỉ ô tìm kiếm, tìm không dấu) → **bàn phím kiểu máy tính** (AC % ⌫ ÷ × − + 00 , =; `%` theo kiểu máy tính điện thoại: `100−5%`=95) → ghi chú/NCC ở cuối (xuất có gợi ý lý do).
-- **Bàn phím (web v9, 09/12/2026) giống máy tính điện thoại:** phím gần tròn như cũ (cao `UI.KP_KEY_H`, máy thấp tự co – `kpSize`), dấu ÷×−+=⌫ nét mảnh (`KP_ICON`), **rung nhẹ khi bấm** (`UI.KP_VIBRATE_MS`, chỉ Android). Phép tính **1 dòng nằm ngay trên bàn phím**, trượt ngang xem lại; **bấm vào giữa phép tính để đặt con trỏ và sửa** (`KP.pos`, `kpTapExpr`; phím ←/→ trên bàn phím máy tính). Ngày SX nằm trên phép tính. Ảnh: `design/BanPhimTron_v9.png`.
+- **Bàn phím (web v9, 09/12/2026) giống máy tính điện thoại:** phím gần tròn như cũ (cao `UI.KP_KEY_H`, máy thấp tự co – `kpSize`), dấu ÷×−+=⌫ nét mảnh (`KP_ICON`), **rung khi bấm** (chỉ Android; web chỉ chỉnh được độ DÀI rung, không đọc được cài đặt rung của hệ thống). **web v10:** mỗi máy tự chọn mức ở trang chủ → "⚙️ cài đặt" (`showDeviceSettings`): Tắt / Nhẹ 15 / Vừa 30 / Mạnh 50 / Rất mạnh 80 ms (`UI.KP_VIBRATE_LEVELS`, mặc định `KP_VIBRATE_DEFAULT` 30), lưu localStorage `khoapp_kp_vib`. Ảnh: `design/CaiDatRung_v10.png`. Phép tính **1 dòng nằm ngay trên bàn phím**, trượt ngang xem lại; **bấm vào giữa phép tính để đặt con trỏ và sửa** (`KP.pos`, `kpTapExpr`; phím ←/→ trên bàn phím máy tính). Ngày SX nằm trên phép tính. Ảnh: `design/BanPhimTron_v9.png`.
 - Lưu tức thì vào **hàng chờ trên máy** (localStorage `khoapp_outbox`), gửi nền; mất mạng vẫn lưu, tự gửi lại; nháp phiếu tự lưu.
 - Hiện tồn theo kho ngay lúc nhập; **xuất vượt tồn chỉ cảnh báo đỏ, vẫn cho lưu** (xem việc tồn đọng).
 - Phiếu đã ghi: lọc, tìm, sửa, xoá (kể cả phiếu đang chờ gửi / bị lỗi).
@@ -112,7 +112,7 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 - `cd tests && npm i && node sim.js` – giả lập app trong jsdom với server giả (mất mạng, gửi lại, bàn phím, chống trùng, thêm món mới).
 - `node ocr_test.js` – chạy khối đọc ảnh trên ảnh thật trong `tests/ocr_images/` (**gitignore – dữ liệu khách, không đưa lên repo**; đổi máy thì chép ảnh vào lại). Đạt khi tổng khớp TỔNG CỘNG. 12/2026: 3/3 ảnh đạt.
 - `node server_sim.js` – chạy thật `apps-script/KhoApp.gs` trên Google Sheet giả (chèn món vào cuối nhóm, không trùng, lưu phiếu kèm món mới, nhập dự trữ / giao đơn).
-- 09/12/2026: sim.js 89 kiểm tra, server_sim.js 33 kiểm tra – tất cả đạt.
+- 09/12/2026: sim.js 91 kiểm tra, server_sim.js 33 kiểm tra – tất cả đạt.
 - Xem giao diện không cần mạng: chép `index.html` ra thư mục nháp, chèn script giả `fetch` (trả dữ liệu mẫu) và đổi `API_URL` sang địa chỉ không tồn tại, chụp bằng Edge headless cửa sổ **560px** (390px bị cắt mép phải – lỗi của headless, không phải lỗi app). **Cẩn thận: nếu script giả lỗi, trang sẽ gọi server thật.**
 - **Thứ tự phát hành khi đổi cả server lẫn web: `clasp push` + `clasp deploy` TRƯỚC, rồi mới `git push` web** (web mới + server cũ → phiếu lỗi).
 - `clasp push` báo "User has not enabled the Apps Script API" → Hoàng bật lại ở https://script.google.com/home/usersettings (đã gặp 01/12/2026 dù trước đó clone được).

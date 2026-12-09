@@ -338,7 +338,10 @@ const UI = {
   NEAR_MIN: 0.45,             // độ giống tối thiểu (0–1) để gợi ý
   UNIT_CHIPS: 10,             // số nút đơn vị tính hiện sẵn khi thêm món mới
   NSX_RECENT: 2,              // màn cân: số nút "ngày SX đã dùng trong đơn" hiện sẵn
-  KP_VIBRATE_MS: 12,          // bàn phím: rung nhẹ mỗi lần bấm (0 = tắt; iPhone không hỗ trợ rung)
+  // bàn phím: rung khi bấm. Web chỉ chỉnh được ĐỘ DÀI rung (ms) – rung càng dài cảm giác càng mạnh. iPhone không rung được.
+  // Mỗi máy tự chọn mức trong "⚙️ cài đặt" ở trang chủ; máy chưa chọn thì dùng KP_VIBRATE_DEFAULT.
+  KP_VIBRATE_LEVELS: [['Tắt',0],['Nhẹ',15],['Vừa',30],['Mạnh',50],['Rất mạnh',80]],
+  KP_VIBRATE_DEFAULT: 30,
   KP_KEY_H: 58                // bàn phím: chiều cao phím (px)
 };
 // Ảnh kết quả cân (gửi kế toán)
@@ -747,7 +750,7 @@ function showHome(){
       '<button class="dtile" onclick="showOrders()"><div class="i">'+icon('scale',26)+'</div>Giao đơn'+(getOrders().length?'<small>'+getOrders().length+' đang cân</small>':'')+'</button>'+
       '<button class="dtile" onclick="showDtStock()"><div class="i">'+icon('box',26)+'</div>Tồn dự trữ</button>'+
     '</div>')+
-    '<p class="muted foot">Đang dùng: <b>'+esc(S.user)+'</b> · <a href="#" onclick="showUserPicker();return false">đổi người</a> · <a href="#" onclick="showSyncInfo();return false">tình trạng gửi</a></p>';
+    '<p class="muted foot">Đang dùng: <b>'+esc(S.user)+'</b> · <a href="#" onclick="showUserPicker();return false">đổi người</a> · <a href="#" onclick="showSyncInfo();return false">tình trạng gửi</a> · <a href="#" onclick="showDeviceSettings();return false">⚙️ cài đặt</a></p>';
   window.scrollTo(0,0);
 }
 
@@ -1135,7 +1138,23 @@ function kpSize(weigh){
   kp.style.setProperty('--kpk', Math.max(46, Math.min(UI.KP_KEY_H, Math.floor((H - fixed - 40) / 5)))+'px');
 }
 /** rung nhẹ khi bấm phím (Android) */
-function kpBuzz(){ try{ if (UI.KP_VIBRATE_MS && navigator.vibrate) navigator.vibrate(UI.KP_VIBRATE_MS); }catch(e){} }
+function kpVibMs(){ const v = lsGet('kp_vib'); return v === '' ? UI.KP_VIBRATE_DEFAULT : (+v || 0); }
+function kpBuzz(ms){ try{ const t = ms == null ? kpVibMs() : ms; if (t && navigator.vibrate) navigator.vibrate(t); }catch(e){} }
+/** ⚙️ Cài đặt riêng máy này (lưu trên điện thoại) */
+function showDeviceSettings(){
+  const can = !!navigator.vibrate, cur = kpVibMs();
+  const m = modal('<h2>⚙️ Cài đặt máy này</h2>'+
+    '<span class="lb">Rung khi bấm phím số</span>'+
+    (can ? '<div class="chips" id="vibChips">'+UI.KP_VIBRATE_LEVELS.map(l => '<button class="chip'+(l[1]===cur?' on':'')+'" data-ms="'+l[1]+'">'+l[0]+'</button>').join('')+'</div>'+
+           '<p class="muted" style="margin-top:8px">Bấm thử từng mức để cảm nhận. Chỉ áp dụng cho máy này.</p>'
+         : '<p class="muted">Máy này (hoặc trình duyệt này) không cho trang web rung – thường gặp trên iPhone.</p>')+
+    '<div class="acts"><button class="btn-blue" id="setOk">Xong</button></div>');
+  m.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => {
+    lsSet('kp_vib', b.dataset.ms); kpBuzz(+b.dataset.ms);
+    m.querySelectorAll('[data-ms]').forEach(x => x.classList.toggle('on', x===b));
+  });
+  m.querySelector('#setOk').onclick = closeModal;
+}
 /** bấm vào giữa phép tính → đặt con trỏ ở đó để sửa */
 function kpTapExpr(ev){
   if (!KP || KP.mode==='nsx' || !KP.expr) return;

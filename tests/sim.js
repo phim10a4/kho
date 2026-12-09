@@ -50,6 +50,13 @@ function fakeFetch(url, opt){
   d.querySelector('#pkList [data-p]').click(); ['1','2',',','5','+','3','='].forEach(k => w.kpKey(k));
   ok(JSON.stringify(w.eval('S').form.lines) === '[{"name":"Chả lụa","qty":"12,5+3"}]', 'Bàn phím + chọn hàng');
   w.closePicker();
+  // Cài đặt rung: mặc định Vừa (30), chọn Mạnh → lưu trên máy, bấm phím rung đúng mức
+  { const vib = []; w.navigator.vibrate = ms => { vib.push(ms); return true; };
+    w.showDeviceSettings(); const on0 = d.querySelector('#vibChips .chip.on');
+    d.querySelector('#vibChips [data-ms="50"]').click(); d.getElementById('setOk').click();
+    w.openKeypad('Chả lụa', '', () => {}); d.querySelector('#kpWrap [data-k="7"]').click(); w.closeKeypad();
+    ok(on0 && on0.dataset.ms === '30' && w.localStorage.getItem('khoapp_kp_vib') === '50' && vib.join(',') === '50,50',
+      'Cài đặt rung: mặc định Vừa, chọn Mạnh → rung thử + lưu, bấm phím rung đúng mức'); }
   // Sửa giữa phép tính: đặt con trỏ, chèn số, xoá, đổi dấu
   { let got = null; w.openKeypad('Chả lụa', '', v => got = v);
     ['1','2','+','5'].forEach(k => w.kpKey(k));
@@ -297,5 +304,6 @@ function fakeFetch(url, opt){
   ok(S().screen === 'home', 'Lan cũng không mở được màn dự trữ bằng cách khác');
   w.eval('S').user = 'Hoàng'; w.showHome();
   ok(d.querySelectorAll('.dtile').length === 4, 'Đổi lại Hoàng: thấy lại 4 ô tím');
+  ok(/cài đặt/.test(d.getElementById('main').textContent), 'Trang chủ có link ⚙️ cài đặt (chỉnh rung)');
   console.log(fails ? `\n${fails} kiểm tra lỗi` : '\nTất cả kiểm tra đều đạt'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
