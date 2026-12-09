@@ -171,6 +171,7 @@
   .inst{font-size:15px;line-height:1.5;background:#fff8e1;border-radius:10px;padding:10px 12px;margin:6px 0 0}
   .inst.ok{background:#e8f5e9}
   .modal .fxn{font-size:18px;text-align:left}
+  .wl .rnbtn{display:table;margin-top:5px;padding:3px 10px;border:1px solid #cdbfe6;border-radius:999px;background:#f6f2fc;color:var(--dt-d);font:inherit;font-size:13px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .foot .ver{display:inline-block;margin-top:4px;font-size:13px;opacity:.85}
   .foot a{color:#455a64}
 
@@ -288,6 +289,7 @@
   .wl.ok{border-left-color:var(--ok)} .wl.lack{border-left-color:var(--lack)} .wl.over{border-left-color:var(--over)}
   .wl .n{flex:1;min-width:0} .wl .n b{display:block;font-size:17px;word-break:break-word} .wl .n span{font-size:13.5px;color:#6b7a6e;overflow-wrap:anywhere}
   .wl .n span.nonsx{color:#b0a4c4}
+  .wl .n span.tag-new{color:#fff;font-size:11px}
   .wl .r{text-align:right;white-space:nowrap} .wl .d{font-size:13px;color:#8a7aa6} .wl .v{font-weight:800;font-size:18px}
   .tg{display:inline-block;font-size:12.5px;font-weight:800;border-radius:7px;padding:1px 7px;margin-top:2px}
   .tg.ok{background:var(--ok-bg);color:var(--ok)} .tg.lack{background:var(--lack-bg);color:var(--lack)} .tg.over{background:var(--over-bg);color:var(--over)}
@@ -351,7 +353,7 @@
 <script>
 /* =================== CONFIG (giao diện) =================== */
 /* Số phiên bản hiện ở trang chủ + ⚙️ cài đặt. MỖI LẦN PHÁT HÀNH: tăng số này VÀ VERSION trong sw.js (phải khớp, test kiểm). */
-const APP_VERSION = 'v18';
+const APP_VERSION = 'v19';
 // Địa chỉ Apps Script (bản triển khai web app) – nơi ghi/đọc Google Sheet
 const API_URL = 'https://script.google.com/macros/s/AKfycbyjAKzg8t_4_2D_jHlin4Ywbt0KBjnqOG-7WGBj6qN3HdtPbDWP2ZvjYaWKm2oB5-QuEg/exec';
 const UI = {
@@ -503,6 +505,7 @@ async function start(){
 }
 function setBase(data, time){
   S.base = data; S.settings = data.settings; S.baseTime = time || Date.now();
+  if (data) applyGhepFromServer(data.ghep);
   $('title').textContent = S.settings.title;
   buildIndex(); derive();
 }
@@ -515,6 +518,7 @@ async function refreshBase(){
   }
   setBase(r, Date.now());
   lsSet('cache', JSON.stringify({time:S.baseTime, data:r}));
+  syncNameMap();
   if (S.net==='off' && !S.outbox.length) S.net='ok';
   rerenderSafe();
   return r;
@@ -1800,7 +1804,31 @@ function openNewOrder(){
 function nameMap(){ try { return JSON.parse(lsGet('name_map') || '{}') || {}; } catch(e){ return {}; } }
 function mapKey(unit, raw){ return norm(unit) + '|' + norm(raw); }
 function rememberName(unit, raw, name){
-  const m = nameMap(); m[mapKey(unit, raw)] = name; lsSet('name_map', JSON.stringify(m));
+  const m = nameMap(), k = mapKey(unit, raw); m[k] = name; lsSet('name_map', JSON.stringify(m));
+  const pd = ghepPend(); pd[k] = {unit: unit || '', raw, name}; lsSet('name_map_pend', JSON.stringify(pd));
+  syncNameMap();
+}
+/* Gửi cách ghép lên sheet GHEP_TEN để MỌI MÁY cùng nhớ. Gửi riêng, không qua hàng chờ phiếu:
+ * lỗi / mất mạng / server cũ chưa có chức năng này → giữ lại, gửi lại ở lần tải dữ liệu sau. */
+function ghepPend(){ try { return JSON.parse(lsGet('name_map_pend') || '{}') || {}; } catch(e){ return {}; } }
+let GHEP_BUSY = false;
+async function syncNameMap(){
+  const pd = ghepPend(), list = Object.keys(pd).map(k => pd[k]);
+  if (GHEP_BUSY || !list.length || !S.user || !canDt()) return;
+  GHEP_BUSY = true;
+  try {
+    await call('khoApi_saveNameMap', S.pin, S.user, list.slice(0, 200));
+    const p2 = ghepPend(); list.slice(0, 200).forEach(e => { const k = mapKey(e.unit, e.raw); if (p2[k] && p2[k].name === e.name) delete p2[k]; });
+    lsSet('name_map_pend', JSON.stringify(p2));
+  } catch(e){ /* thử lại lần sau */ }
+  GHEP_BUSY = false;
+}
+/** dữ liệu tải về có ghep (sheet GHEP_TEN) → dùng làm bộ nhớ chung; cái chưa gửi được trên máy vẫn được ưu tiên */
+function applyGhepFromServer(ghep){
+  if (!Array.isArray(ghep)) return;          // server cũ: giữ bộ nhớ trên máy
+  const m = {}; ghep.forEach(r => { if (r && r[1] && r[2]) m[mapKey(r[0], r[1])] = r[2]; });
+  const pd = ghepPend(); Object.keys(pd).forEach(k => { m[k] = pd[k].name; });
+  lsSet('name_map', JSON.stringify(m));
 }
 function recallName(unit, raw){ return nameMap()[mapKey(unit, raw)] || ''; }
 function unitTok(u){ const nu = norm(u); return {flat: nu.replace(/\s/g,''), d: (nu.match(/\d+/)||[])[0] || ''}; }
@@ -1858,35 +1886,41 @@ function renderNewOrder(){
   box.querySelectorAll('[data-i]').forEach(r => r.onclick = () => fixOrderName(p.lines[+r.dataset.i]));
   $('saveBtn').textContent = 'TẠO ĐƠN' + (p.lines.length ? ' ('+p.lines.length+' món)' : '');
 }
-function fixOrderName(l){
-  // Gợi ý sẵn vài tên giống; KHÔNG đủ giống thì vẫn có ô tìm để chọn bất kỳ món nào trong danh mục / dự trữ.
-  // hàng riêng của đơn vị (vd "… BLP") lên đầu
-  const ui = NO.unit ? DT_ITEMS.filter(it => isUnitItem(it, NO.unit)) : [];
-  const nr = norm(l.raw), uNear = ui.map(it => ({it, s: similar(nr, coreWords(it, NO.unit).join(' '))})).filter(r => r.s >= 0.15)
+/* Khối "Chọn đúng món có sẵn": ô tìm + danh sách. Hàng riêng của đơn vị (vd "… BLP") lên đầu.
+ * Dùng ở Tạo đơn (bấm vào món) và màn cân (nút ✎ đổi tên). */
+function nameChooserHtml(){
+  return '<span class="lb">Chọn đúng món có sẵn</span>'+
+    '<input class="txt" id="fxS" type="search" placeholder="🔍 Gõ vài chữ để tìm, vd: ga, dui bo" autocomplete="off" style="font-size:18px">'+
+    '<div id="fxL"></div>';
+}
+function bindNameChooser(m, raw, cur, unit, onPick){
+  const ui = unit ? DT_ITEMS.filter(it => isUnitItem(it, unit)) : [];
+  const nr = norm(raw), uNear = ui.map(it => ({it, s: similar(nr, coreWords(it, unit).join(' '))})).filter(r => r.s >= 0.15)
     .sort((a,b) => b.s - a.s).map(r => r.it);
-  const near = uNear.concat(nearItems(l.raw, UI.FIX_NEAR, 0.2, DT_ITEMS)).filter((it,i,arr) => it.name !== l.name && arr.indexOf(it) === i).slice(0, UI.FIX_NEAR);
-  const unitFirst = arr => arr.filter(it => isUnitItem(it, NO.unit)).concat(arr.filter(it => !isUnitItem(it, NO.unit)));
+  const near = uNear.concat(nearItems(raw, UI.FIX_NEAR, 0.2, DT_ITEMS)).filter((it,i,arr) => it.name !== cur && arr.indexOf(it) === i).slice(0, UI.FIX_NEAR);
+  const unitFirst = arr => arr.filter(it => isUnitItem(it, unit)).concat(arr.filter(it => !isUnitItem(it, unit)));
   const btn = it => '<button class="userbtn fxn" data-n="'+esc(it.name)+'">'+esc(it.name)+
-    ' <span class="muted">'+(it.unit?'('+esc(it.unit)+')':'')+(isUnitItem(it, NO.unit)?' · hàng '+esc(NO.unit):'')+(it.dt?' · đã có ở dự trữ':'')+'</span></button>';
+    ' <span class="muted">'+(it.unit?'('+esc(it.unit)+')':'')+(isUnitItem(it, unit)?' · hàng '+esc(unit):'')+(it.dt?' · đã có ở dự trữ':'')+'</span></button>';
+  const list = m.querySelector('#fxL'), inp = m.querySelector('#fxS');
+  const show = () => {
+    const w = norm(inp.value).split(' ').filter(Boolean);
+    const arr = !w.length ? near : unitFirst(DT_ITEMS.filter(it => w.every(x => it.n.indexOf(x) >= 0))).slice(0, UI.FIX_MAX);
+    list.innerHTML = arr.length ? (!w.length ? '<p class="muted" style="margin:6px 0 2px">Tên gần giống:</p>' : '')+arr.map(btn).join('')
+      : '<p class="muted" style="margin:8px 0">'+(w.length ? 'Không thấy món nào có chữ “'+esc(inp.value)+'”. Thử gõ ít chữ hơn.' : 'Gõ vào ô trên để tìm món có sẵn.')+'</p>';
+    list.querySelectorAll('[data-n]').forEach(b => b.onclick = () => onPick(b.dataset.n));
+  };
+  inp.oninput = show; show();
+}
+function fixOrderName(l){
   const m = modal('<h2>'+esc(l.raw)+'</h2><p class="muted">Trên đơn ghi: '+esc(l.raw)+' · '+fmtNum(l.ord)+' '+esc(l.unit)+
       (l.name!==l.raw?'<br>Đang dùng tên: <b>'+esc(l.name)+'</b>':'')+'</p>'+
-    '<span class="lb">Chọn đúng món có sẵn</span>'+
-    '<input class="txt" id="fxS" type="search" placeholder="🔍 Gõ vài chữ để tìm, vd: ga, dui bo" autocomplete="off" style="font-size:18px">'+
-    '<div id="fxL"></div>'+
+    nameChooserHtml()+
     '<span class="lb">Số lượng đặt ('+esc(l.unit)+')</span><div class="row2"><input class="txt" id="fxQ" inputmode="decimal" value="'+esc(toVN(String(l.ord)))+'" autocomplete="off" style="font-size:22px;font-weight:800">'+
       '<button class="btn-blue" style="background:var(--dt);border:0;border-radius:12px;color:#fff;font-weight:800;padding:0 18px;white-space:nowrap;flex:0 0 auto" id="fxQok">LƯU SỐ</button></div>'+
     (NO_IMG ? '<button class="userbtn" style="font-size:16px" id="fxImg">🖼 Xem ảnh đơn để so</button>' : '')+
     '<div class="acts"><button class="btn-red" id="fxDel">Bỏ dòng này</button><button class="btn-gray" id="fxKeep">'+(l.name === l.raw ? 'Đóng' : 'Giữ tên như đơn')+'</button></div>');
-  const list = m.querySelector('#fxL');
-  const show = () => {
-    const q = norm(m.querySelector('#fxS').value), w = q.split(' ').filter(Boolean);
-    const arr = !w.length ? near : unitFirst(DT_ITEMS.filter(it => w.every(x => it.n.indexOf(x) >= 0))).slice(0, UI.FIX_MAX);
-    list.innerHTML = arr.length ? (!w.length ? '<p class="muted" style="margin:6px 0 2px">Tên gần giống:</p>' : '')+arr.map(btn).join('')
-      : '<p class="muted" style="margin:8px 0">'+(w.length ? 'Không thấy món nào có chữ “'+esc(m.querySelector('#fxS').value)+'”. Thử gõ ít chữ hơn.' : 'Gõ vào ô trên để tìm món có sẵn.')+'</p>';
-    list.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { NO.fix[l.raw] = b.dataset.n; rememberName(NO.unit, l.raw, b.dataset.n);
-      closeModal(); renderNewOrder(); toast('Đã đổi thành: '+b.dataset.n+' (app sẽ nhớ)'); });
-  };
-  m.querySelector('#fxS').oninput = show; show();
+  bindNameChooser(m, l.raw, l.name, NO.unit, n => { NO.fix[l.raw] = n; rememberName(NO.unit, l.raw, n);
+    closeModal(); renderNewOrder(); toast('Đã đổi thành: '+n+' (app sẽ nhớ)'); });
   m.querySelector('#fxKeep').onclick = () => { if (l.name !== l.raw){ NO.fix[l.raw] = l.raw; rememberName(NO.unit, l.raw, l.raw); } closeModal(); renderNewOrder(); };
   m.querySelector('#fxQok').onclick = () => { const v = numVN(m.querySelector('#fxQ').value) || Number(String(m.querySelector('#fxQ').value).replace(',','.'));
     if (!(v > 0)){ toast('Số lượng chưa đúng', true); return; } NO.qfix[l.raw] = Math.round(v*1000)/1000; closeModal(); renderNewOrder(); toast('Đã sửa: '+fmtNum(v)+' '+l.unit); };
@@ -1944,7 +1978,7 @@ function createOrder(){
   if (errs.length){ modal('<h2>Chưa tạo được</h2><div class="errbox">'+esc(errs.join('\n'))+'</div><div class="acts"><button class="btn-gray" onclick="closeModal()">Đã hiểu</button></div>'); return; }
   const merged = [];
   p.lines.forEach(l => { const ex = merged.find(x => x.name===l.name);
-    if (ex) ex.ord = Math.round((ex.ord+l.ord)*1000)/1000; else merged.push({name:l.name, unit:l.unit, ord:l.ord, act:'', nsx:''}); });
+    if (ex) ex.ord = Math.round((ex.ord+l.ord)*1000)/1000; else merged.push({name:l.name, raw:l.raw, unit:l.unit, ord:l.ord, act:'', nsx:''}); });
   const o = {id:newDtId('GD'), unit:NO.unit, date:NO.date, title:(NO.title||'').trim() || (NO.unit+' '+dd(NO.date)), lines:merged, created:Date.now()};
   putOrder(o); lsDel('order_draft'); NO = null;
   toast('✔ Đã tạo đơn '+merged.length+' món');
@@ -2110,7 +2144,9 @@ function renderWeigh(){
       const done = l.act!=='' && l.act!=null, v = done ? parseQty(l.act) : null, st = done ? diffState(v||0, l.ord) : null;
       const sub = (done ? (l.nsx ? 'NSX '+dd(l.nsx) : '<span class="nonsx">chưa ghi NSX</span>') : 'chưa cân')+
         (done && HAS_OP.test(l.act) ? ' · '+esc(l.act) : '')+(done ? '' : ' · dự trữ còn '+fmtNum(dtStockOf(o.unit, l.name)));
-      return '<div class="wl'+(st?' '+st.cls:'')+'" data-w="'+i+'"><div class="n"><b>'+esc(l.name)+'</b><span>'+sub+'</span></div>'+
+      const rw = l.raw || l.name, isNew = !DT_BY_NAME[l.name];
+      return '<div class="wl'+(st?' '+st.cls:'')+'" data-w="'+i+'"><div class="n"><b>'+esc(l.name)+(isNew?' <span class="tag-new">MỚI</span>':'')+'</b><span>'+sub+'</span>'+
+        '<button class="rnbtn" data-rn="'+i+'">✎ đổi tên'+(rw!==l.name?' · trên đơn: '+esc(rw):'')+'</button></div>'+
         '<div class="r"><div class="d">đặt '+fmtNum(l.ord)+' '+esc(l.unit)+'</div>'+
         (done ? '<div class="v">'+fmtNum(v||0)+' '+esc(l.unit)+'</div><span class="tg '+st.cls+'">'+(v===0?'không giao':st.text)+'</span>'
               : '<button class="dubtn" data-du="'+i+'">ĐỦ ✓</button>')+'</div></div>';
@@ -2119,6 +2155,24 @@ function renderWeigh(){
   document.querySelectorAll('[data-du]').forEach(b => b.onclick = e => { e.stopPropagation();
     const o2 = getOrder(S.orderId), l = o2.lines[+b.dataset.du]; l.act = toVN(String(l.ord)); putOrder(o2); renderWeigh(); });
   document.querySelectorAll('[data-w]').forEach(r => r.onclick = () => weighLine(+r.dataset.w));
+  document.querySelectorAll('[data-rn]').forEach(b => b.onclick = e => { e.stopPropagation(); renameWeighLine(+b.dataset.rn); });
+}
+/** Màn cân: đổi tên món sang món có sẵn (lỡ chưa ghép lúc tạo đơn). App nhớ cho đơn sau. */
+function renameWeighLine(i){
+  const o = getOrder(S.orderId), l = o && o.lines[i]; if (!l) return;
+  const raw = l.raw || l.name;
+  const m = modal('<h2>'+esc(l.name)+'</h2><p class="muted">Trên đơn ghi: '+esc(raw)+' · đặt '+fmtNum(l.ord)+' '+esc(l.unit)+'</p>'+
+    nameChooserHtml()+
+    '<div class="acts">'+(raw !== l.name ? '<button class="btn-gray" id="rnKeep">Về tên như đơn</button>' : '')+'<button class="btn-gray" id="rnClose">Đóng</button></div>');
+  const apply = n => {
+    const o2 = getOrder(S.orderId), l2 = o2.lines[i];
+    if (o2.lines.some((x, j) => j !== i && x.name === n)){ toast('Đơn đã có món “'+n+'” – không đổi được', true); return; }
+    l2.raw = raw; l2.name = n; putOrder(o2); rememberName(o2.unit, raw, n);
+    closeModal(); renderWeigh(); toast('Đã đổi thành: '+n+(n !== raw ? ' (app sẽ nhớ)' : ''));
+  };
+  bindNameChooser(m, raw, l.name, o.unit, apply);
+  m.querySelector('#rnClose').onclick = closeModal;
+  if (m.querySelector('#rnKeep')) m.querySelector('#rnKeep').onclick = () => apply(raw);
 }
 function weighLine(i){
   const o = getOrder(S.orderId), l = o.lines[i];

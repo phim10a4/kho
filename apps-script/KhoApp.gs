@@ -44,6 +44,8 @@ const KHO_CONFIG = {
   DT_SHEET_GIAO: 'Giao đơn',     // A mã đơn, B ngày giao, C đơn vị, D tên đơn, E tên hàng, F ĐVT, G SL đặt, H SL thực, I chênh, J NSX, K người, L ghi chú
   DT_DEFAULT_UNITS: ['BLP', 'LĐ 146', 'LĐ 955'],   // danh sách đơn vị (sửa ở CAI_DAT cột E)
   DT_DEFAULT_VIEWERS: ['Hoàng'],                    // ai được thấy / dùng hàng dự trữ (sửa ở CAI_DAT cột F)
+  SHEET_GHEP: 'GHEP_TEN',        // app NHỚ ghép tên trên đơn → tên có sẵn: A đơn vị, B tên trên đơn, C tên ghép, D người, E cập nhật
+  GHEP_MAX: 200,                 // tối đa số dòng ghép gửi lên 1 lần
 
   RECENT_LIMIT: 80,              // số phiếu gần đây trả về
   CACHE_SETTINGS_SEC: 120,       // cài đặt (CAI_DAT) được nhớ tạm 2 phút
@@ -71,7 +73,8 @@ function doGet(e) {
 const KHO_API = {
   khoApi_getSettings: khoApi_getSettings, khoApi_bootstrap: khoApi_bootstrap,
   khoApi_savePhieu: khoApi_savePhieu, khoApi_deletePhieu: khoApi_deletePhieu, khoApi_itemHistory: khoApi_itemHistory,
-  khoApi_saveDuTru: khoApi_saveDuTru, khoApi_deleteDuTru: khoApi_deleteDuTru
+  khoApi_saveDuTru: khoApi_saveDuTru, khoApi_deleteDuTru: khoApi_deleteDuTru,
+  khoApi_saveNameMap: khoApi_saveNameMap
 };
 function doPost(e) {
   let out;
@@ -112,6 +115,7 @@ function khoApi_bootstrap(pin) {
     recent: kho_recentGroups_(nhap, xuat),
     khos: kho_mergeKhos_(s.khos, nhap, xuat),
     dutru: kho_dtRead_(ss, s.dtUnits),
+    ghep: kho_ghepRead_(ss),
     serverTime: Utilities.formatDate(new Date(), KHO_CONFIG.TZ, 'yyyy-MM-dd HH:mm')
   };
 }
@@ -384,6 +388,75 @@ function khoApi_saveDuTru(pin, p) {
       mon: rows.map(r => r.name + ': ' + (kind === 'NHAP' ? r.q.text : 'đặt ' + r.ord + ' / thực ' + (r.q ? r.q.text : '?')))
     });
     return { ok: true, key: p.id, count: rows.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------------- NHỚ GHÉP TÊN (sheet GHEP_TEN) ----------------
+ * Tạo đơn: tên trên đơn của đơn vị (vd "Gà loại I CĐ" của BLP) → tên có sẵn ("Gà BLP").
+ * Sửa / xoá thẳng trong sheet được: xoá dòng = app quên cách ghép đó (sau lần tải lại). */
+function kho_ghepSheet_(ss, create) {
+  let sh = ss.getSheetByName(KHO_CONFIG.SHEET_GHEP);
+  if (!sh && create) {
+    sh = ss.insertSheet(KHO_CONFIG.SHEET_GHEP);
+    const head = ['Đơn vị', 'Tên trên đơn', 'Tên ghép (tên có sẵn)', 'Người chọn', 'Cập nhật'];
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#6a3fb5').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+/** [[đơn vị, tên trên đơn, tên ghép]] */
+function kho_ghepRead_(ss) {
+  const sh = kho_ghepSheet_(ss, false);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues()
+    .map(r => [kho_cleanName_(r[0]), kho_cleanName_(r[1]), kho_cleanName_(r[2])])
+    .filter(r => r[1] && r[2]);
+}
+/** Ghi các cách ghép tên. list = [{unit, raw, name}]. Trùng (đơn vị + tên trên đơn) thì ghi đè. Gửi lại nhiều lần vẫn an toàn. */
+function khoApi_saveNameMap(pin, user, list) {
+  kho_checkPin_(pin);
+  if (!user) kho_fail_('Chưa chọn người');
+  kho_dtCheckUser_(user);
+  if (!Array.isArray(list)) kho_fail_('Dữ liệu ghép tên không hợp lệ');
+  if (list.length > KHO_CONFIG.GHEP_MAX) kho_fail_('Quá nhiều dòng ghép tên một lần');
+  const rows = [];
+  list.forEach(e => {
+    const unit = kho_cleanName_(e && e.unit), raw = kho_cleanName_(e && e.raw), name = kho_cleanName_(e && e.name);
+    if (!raw || !name) return;
+    if (raw.length > KHO_CONFIG.NEW_ITEM_MAX_LEN || name.length > KHO_CONFIG.NEW_ITEM_MAX_LEN || unit.length > 60) return;
+    rows.push([unit, raw, name]);
+  });
+  if (!rows.length) return { ok: true, saved: 0 };
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = kho_ghepSheet_(ss, true);
+    const n = Math.max(sh.getLastRow() - 1, 0);
+    const old = n ? sh.getRange(2, 1, n, 3).getValues() : [];
+    const at = {};
+    old.forEach((r, i) => { at[kho_nameKey_(r[0]) + '|' + kho_nameKey_(r[1])] = i + 2; });
+    const now = new Date(), add = [];
+    let saved = 0;
+    const uniq = {};   // cùng 1 lần gửi có 2 dòng trùng → lấy dòng sau
+    rows.forEach(r => { uniq[kho_nameKey_(r[0]) + '|' + kho_nameKey_(r[1])] = r; });
+    Object.keys(uniq).forEach(k => {
+      const r = uniq[k], row = at[k];
+      if (row) {
+        if (kho_cleanName_(old[row - 2][2]) === r[2]) return;
+        sh.getRange(row, 3, 1, 3).setValues([[r[2], String(user), now]]); saved++;
+      } else { add.push([r[0], r[1], r[2], String(user), now]); saved++; }
+    });
+    if (add.length) {
+      const start = Math.max(sh.getLastRow(), 1) + 1;
+      if (start + add.length - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), start + add.length - sh.getMaxRows() + 20);
+      sh.getRange(start, 1, add.length, 5).setValues(add);
+      sh.getRange(start, 5, add.length, 1).setNumberFormat('dd/MM/yyyy HH:mm');
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, saved: saved };
   } finally {
     lock.releaseLock();
   }

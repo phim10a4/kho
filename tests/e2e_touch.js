@@ -7,10 +7,10 @@ const fs = require('fs');
 const path = require('path'); const ROOT = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'),'utf8');
 // ---- máy chủ giả có lưu dữ liệu ----
-const DB = { phieu:[], dt:{units:['BLP','LĐ 146','LĐ 955'], nhap:[], giao:[]} };
+const DB = { ghep:[], phieu:[], dt:{units:['BLP','LĐ 146','LĐ 955'], nhap:[], giao:[]} };
 const fx = () => ({ settings:{users:['Hoàng','Lan'],reasons:['Giao khách'],needPin:false,title:'KHO PHÚC XUÂN',dtUsers:['Hoàng']},
   items:[['Cá thu','kg','CÁ'],['Chả lụa','kg','CHẾ BIẾN SẴN'],['Xúc xích gà','kg','CHẾ BIẾN SẴN'],['Gà BLP','kg','BLP'],['Vịt BLP','kg','BLP'],['Đùi bò BLP','kg','BLP'],['Chả lụa BLP','kg','BLP'],['Bò BLP','kg','BLP']],
-  stock:{'Chả lụa':{'KHO ĐÔNG':38}}, recent: DB.phieu.map(x => x), khos:['KHO KHÔ','KHO ĐÔNG','KHO 19'], dutru: JSON.parse(JSON.stringify(DB.dt)) });
+  stock:{'Chả lụa':{'KHO ĐÔNG':38}}, recent: DB.phieu.map(x => x), khos:['KHO KHÔ','KHO ĐÔNG','KHO 19'], ghep: DB.ghep.map(r => r.slice()), dutru: JSON.parse(JSON.stringify(DB.dt)) });
 const CALLS = [];
 const api = {
   khoApi_bootstrap: () => fx(),
@@ -23,6 +23,8 @@ const api = {
     p.lines.forEach(l => arr.push(p.kind==='NHAP' ? [p.id,p.date,p.unit,l.name,String(l.qty),l.unit||'',p.note||'',p.user]
       : [p.id,p.date,p.unit,p.title||'',l.name,l.unit||'',String(l.ord).replace('.',','),l.act,l.nsx||'',p.user,p.note||'']));
     CALLS.push(['dtsave', p.kind, p.lines.length]); return {ok:true}; },
+  khoApi_saveNameMap: (pin, user, list) => { CALLS.push(['ghep', list.length]);
+    list.forEach(e => { const i = DB.ghep.findIndex(r => r[0]===e.unit && r[1]===e.raw); if (i>=0) DB.ghep[i][2] = e.name; else DB.ghep.push([e.unit, e.raw, e.name]); }); return {ok:true, saved:list.length}; },
   khoApi_deleteDuTru: (pin, kind, key) => { const arr = kind==='NHAP' ? DB.dt.nhap : DB.dt.giao;
     for (let i=arr.length-1;i>=0;i--) if (arr[i][0]===key) arr.splice(i,1); CALLS.push(['dtdel', key]); return {ok:true}; }
 };
@@ -130,6 +132,22 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
   ok(/Gà loại I CĐ/.test(await rowTxt(0)) && !/Gà BLP/.test(await rowTxt(0)), 'Đã nhớ "giữ tên" → không tự ghép lại');
   await tap('#saveBtn', {wait:500}); if (await p.$('#cYes')) await tap('#cYes', {wait:500});
   ok(await screen()==='weigh', 'Tạo đơn → màn cân ('+await screen()+')');
+  // ĐỔI TÊN Ở MÀN CÂN (lỡ chưa ghép lúc tạo đơn)
+  ok(!!(await p.$('[data-rn="0"]')) && /✎ đổi tên/.test(await p.textContent('[data-w="0"]')), 'Màn cân: mỗi món có nút ✎ đổi tên');
+  await tap('[data-rn="0"]', {wait:400});
+  ok(!!(await p.$('.modal #fxS')) && await ev(() => !KP), 'Chạm ✎ đổi tên → mở hộp chọn món (không mở bàn phím cân)');
+  await p.fill('#fxS', 'ga'); await p.waitForTimeout(200);
+  if (process.env.SHOT3) await p.screenshot({path: process.env.SHOT3});
+  await tap('#fxL [data-n="Gà BLP"]', {wait:600});
+  ok(await ev(() => getOrder(S.orderId).lines[0].name)==='Gà BLP' && await screen()==='weigh', 'Chọn Gà BLP → món 1 đổi tên, vẫn ở màn cân');
+  ok(/trên đơn: Gà loại I CĐ/.test(await p.textContent('[data-w="0"]')) && !/MỚI/.test(await p.textContent('[data-w="0"]')), 'Dòng hiện "trên đơn: Gà loại I CĐ", hết MỚI');
+  if (process.env.SHOT3) await p.screenshot({path: process.env.SHOT3.replace('.png','_b.png')});
+  ok(DB.ghep.some(r => r[0]==='BLP' && r[1]==='Gà loại I CĐ' && r[2]==='Gà BLP'), 'Cách ghép được gửi lên sheet GHEP_TEN');
+  await tap('[data-rn="0"]', {wait:400}); await p.fill('#fxS', 'cha lua blp'); await p.waitForTimeout(200);
+  await tap('#fxL [data-n="Chả lụa BLP"]', {wait:400});
+  ok(await ev(() => getOrder(S.orderId).lines[0].name)==='Gà BLP', 'Đổi trùng tên món khác trong đơn → báo lỗi, không đổi');
+  if (await p.$('#rnClose')) await tap('#rnClose', {wait:300});
+  ok(await ev(async () => { lsSet('name_map', '{}'); await refreshBase(); return recallName('BLP', 'Gà loại I CĐ'); })==='Gà BLP', 'Máy khác (tải từ sheet) cũng nhớ Gà loại I CĐ → Gà BLP');
   ok(/TỔNG/.test(await p.textContent('#main')) && /0 kg|0$/.test(await p.textContent('#wTot')), 'Có ô TỔNG ĐÃ CÂN = 0 lúc đầu');
   await tap('[data-du="0"]', {wait:400});
   ok(await ev(() => getOrder(S.orderId).lines[0].act)==='200', 'Chạm ĐỦ món 1 → 200');

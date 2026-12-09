@@ -171,4 +171,19 @@ err = ''; try { G.khoApi_deleteDuTru('', 'NHAP', 'DN261208-090000AB12', 'Lan'); 
 ok(/không có quyền/.test(err) && sheetBy('Nhập dự trữ').getLastRow() === 3, 'Người khác không xoá được phiếu dự trữ');
 ok(log.cells.some(r => r[3] && r[3].v === 'GIAO ĐƠN') && log.cells.some(r => r[3] && r[3].v === 'NHẬP DỰ TRỮ'), 'LICH_SU_APP ghi thao tác dự trữ');
 
+// ---- NHỚ GHÉP TÊN (GHEP_TEN) ----
+ok(G.khoApi_bootstrap('').ghep.length === 0, 'Chưa có sheet GHEP_TEN → bootstrap trả ghep rỗng');
+rs = G.khoApi_saveNameMap('', 'Hoàng', [{ unit: 'BLP', raw: 'Gà loại I CĐ', name: 'Gà BLP' }, { unit: 'BLP', raw: 'Vịt CĐ', name: 'Vịt BLP' }]);
+ok(rs.saved === 2 && sheetBy('GHEP_TEN').getLastRow() === 3, 'Lưu 2 cách ghép → tạo sheet GHEP_TEN, 2 dòng');
+rs = G.khoApi_saveNameMap('', 'Hoàng', [{ unit: 'BLP', raw: 'Gà loại I CĐ', name: 'Gà BLP' }]);
+ok(rs.saved === 0 && sheetBy('GHEP_TEN').getLastRow() === 3, 'Gửi lại y hệt → không thêm dòng');
+rs = G.khoApi_saveNameMap('', 'Hoàng', [{ unit: 'blp', raw: 'gà loại i cđ', name: 'Gà ta BLP' }, { unit: 'LĐ 146', raw: 'Gà loại I CĐ', name: 'Gà 146' },
+  { unit: 'BLP', raw: 'Bò', name: 'Bò A' }, { unit: 'BLP', raw: 'Bò', name: 'Bò BLP' }]);
+const gh = G.khoApi_bootstrap('').ghep;
+ok(sheetBy('GHEP_TEN').getLastRow() === 5 && gh.some(r => r[0] === 'BLP' && r[1] === 'Gà loại I CĐ' && r[2] === 'Gà ta BLP'), 'Chọn lại (khác hoa/thường) → ghi đè cùng dòng; đơn vị khác → dòng riêng');
+ok(gh.filter(r => r[1] === 'Bò').length === 1 && gh.find(r => r[1] === 'Bò')[2] === 'Bò BLP', 'Trùng trong 1 lần gửi → lấy dòng sau');
+err = ''; try { G.khoApi_saveNameMap('', 'Lan', [{ unit: 'BLP', raw: 'X', name: 'Y' }]); } catch (e) { err = e.message; }
+ok(/không có quyền/.test(err), 'Người không có quyền dự trữ không ghi được ghép tên');
+ok(G.khoApi_saveNameMap('', 'Hoàng', [{ unit: 'BLP', raw: '', name: 'Y' }, null]).saved === 0, 'Dòng thiếu tên bị bỏ qua, không lỗi');
+
 console.log(fails ? `\n${fails} kiểm tra lỗi` : '\nTất cả kiểm tra server đều đạt'); process.exit(fails ? 1 : 0);
