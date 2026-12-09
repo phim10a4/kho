@@ -73,6 +73,7 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 16. Gửi xong thao tác dự trữ → `dtApplyToBase` ghi ngay vào `S.base.dutru` trên máy (chờ tải lại). Thiếu bước này thì đơn vừa gửi "biến mất" tạm thời và màn Kết quả từng tự nhảy về Giao đơn (sửa web v8). Màn Kết quả khi đồng bộ chỉ cập nhật dòng trạng thái (`resStat`), không vẽ lại ảnh.
 17. **Phiếu kho chung cũng vậy (sửa web v13):** gửi xong → `baseApplySent` ghi phiếu vào `S.base` + bản lưu sẵn (`khoapp_cache`). Trước đó nếu lần tải lại ngay sau khi gửi bị lỗi mạng thì phiếu biến khỏi "Phiếu đã ghi" và tồn trên máy nhảy về số cũ.
 18. **Thông báo nổi (toast) không được chặn chạm** (`pointer-events:none`) – từng đè lên nút TẠO ĐƠN MỚI làm bấm không ăn (sửa web v13).
+19. **Thanh "🔄 Có bản mới" (`showUpdateBar`) dùng kiểu `.toast` nhưng PHẢI bật lại chạm** (`pointerEvents='auto'`). Web v13 làm nó bấm không ăn, kẹt luôn trên màn hình (sửa web v14). Bấm → gửi `skipWaiting`, dự phòng tự tải lại sau 2,5 giây. Máy đang kẹt ở v13: đóng hẳn app rồi mở lại.
 15. Đơn **đang cân chỉ nằm trên điện thoại** (localStorage `khoapp_orders`, nháp tạo đơn `khoapp_order_draft`) – đổi máy giữa chừng là mất đơn đang cân. Bấm XONG ĐƠN mới gửi (`dtsave`, sửa đơn đã lưu gửi `replace:true` cùng mã).
 
 ## 7. Tính năng hiện có (bản web v3 / Apps Script – xem lịch sử deploy)
@@ -113,7 +114,7 @@ Project Apps Script còn **các file cũ không thuộc app** (KetchuyenTonkho.g
 ### Test
 - `cd tests && npm i && node sim.js` – giả lập app trong jsdom với server giả (mất mạng, gửi lại, bàn phím, chống trùng, thêm món mới).
 - `node ocr_test.js` – chạy khối đọc ảnh trên ảnh thật trong `tests/ocr_images/` (**gitignore – dữ liệu khách, không đưa lên repo**; đổi máy thì chép ảnh vào lại). Đạt khi tổng khớp TỔNG CỘNG. 12/2026: 3/3 ảnh đạt.
-- `node e2e_touch.js` – **đi hết app bằng ngón tay giả lập** trên Chromium thật (Playwright, cảm ứng): nhập/xuất/sửa/xoá phiếu, mất mạng, nhập dự trữ, giao đơn (cân, tổng, kết quả), tồn dự trữ, cài đặt. Bắt lỗi cú bấm ma / che nút mà sim.js không thấy. **Chạy trước mỗi lần phát hành thay đổi giao diện.** 09/12/2026: 36/36 đạt.
+- `node e2e_touch.js` – **đi hết app bằng ngón tay giả lập** trên Chromium thật (Playwright, cảm ứng): nhập/xuất/sửa/xoá phiếu, mất mạng, nhập dự trữ, giao đơn (cân, tổng, kết quả), tồn dự trữ, cài đặt. Bắt lỗi cú bấm ma / che nút mà sim.js không thấy. **Chạy trước mỗi lần phát hành thay đổi giao diện.** 09/12/2026 (web v14): 40/40 đạt (có kiểm tra thanh Có bản mới chạm được).
 - `node server_sim.js` – chạy thật `apps-script/KhoApp.gs` trên Google Sheet giả (chèn món vào cuối nhóm, không trùng, lưu phiếu kèm món mới, nhập dự trữ / giao đơn).
 - 09/12/2026: sim.js 92 kiểm tra, server_sim.js 33 kiểm tra – tất cả đạt.
 - Xem giao diện không cần mạng: chép `index.html` ra thư mục nháp, chèn script giả `fetch` (trả dữ liệu mẫu) và đổi `API_URL` sang địa chỉ không tồn tại, chụp bằng Edge headless cửa sổ **560px** (390px bị cắt mép phải – lỗi của headless, không phải lỗi app). **Cẩn thận: nếu script giả lỗi, trang sẽ gọi server thật.**

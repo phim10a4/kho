@@ -34,9 +34,9 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
   const p = await ctx.newPage();
   p.on('pageerror', e => errs.push('PAGEERROR '+e.message));
   p.on('console', m => { if (m.type()==='error') errs.push('CONSOLE '+m.text()); });
-  await p.route('**/*', async r => { const u = r.request().url();
-    if (u.endsWith('/sw.js')) return r.fulfill({contentType:'application/javascript', body: fs.readFileSync(path.join(ROOT, 'sw.js'),'utf8')});
-    if (u.endsWith('.png') || u.endsWith('.webmanifest')) return r.fulfill({status:404, body:''});
+  await ctx.route('**/*', async r => { const u = r.request().url();
+    if (u.endsWith('/sw.js')) return r.fulfill({contentType:'application/javascript', body: fs.readFileSync(path.join(ROOT, 'sw.js'),'utf8').replace(/const VERSION = '[^']*'/, m => global.SWVER ? "const VERSION = '"+global.SWVER+"'" : m)});
+    if (u.endsWith('.png') || u.endsWith('.webmanifest')) return r.fulfill({status:200, contentType: u.endsWith('.png') ? 'image/png' : 'application/json', body: u.endsWith('.png') ? '' : '{}'});
     if (u.startsWith('https://phim10a4.github.io/kho/')) return r.fulfill({contentType:'text/html', body: html});
     if (u.includes('script.google.com')) { if (global.OFF) return r.abort('internetdisconnected'); const q = JSON.parse(r.request().postData()); let body;
       try { body = {ok:true, data: api[q.fn](...q.args)}; } catch(e){ body = {ok:false, error:String(e.message)}; }
@@ -152,6 +152,18 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
   ok(await ev(() => S.outbox.length)===1, 'Mất mạng: phiếu nằm trong hàng chờ trên máy');
   global.OFF = false; await ev(() => window.dispatchEvent(new Event('online'))); await p.waitForTimeout(1500);
   ok(await ev(() => S.outbox.length)===0 && CALLS.filter(c => c[0]==='save' && c[1]==='NHAP').length===3, 'Có mạng lại: tự gửi');
+  // ===== CÓ BẢN MỚI: thanh thông báo phải chạm được và tải lại app =====
+  await ev(() => showHome()); await p.waitForTimeout(200); await tapText('Nhập kho'); await p.waitForTimeout(300);
+  await ev(() => { window.__msg = []; showUpdateBar({postMessage: m => window.__msg.push(m)}); });
+  ok(!!(await p.$('#updBar')), 'Có bản mới → hiện thanh "Có bản mới"');
+  if (await p.$('#updBar')) {
+    const hit = await ev(() => { const b = document.getElementById('updBar').getBoundingClientRect(); const e = document.elementFromPoint(b.x+b.width/2, b.y+b.height/2); return e && e.id; });
+    ok(hit === 'updBar', 'Thanh "Có bản mới" nằm trên cùng, chạm được');
+    await ev(() => { window.__chuaTaiLai = 1; });
+    await tap('#updBar', {wait:300}); const sent = await ev(() => window.__msg ? window.__msg.join() : 'đã tải lại');
+    ok(/skipWaiting|đã tải lại/.test(sent), 'Chạm thanh → gửi lệnh lấy bản mới'); await p.waitForTimeout(3500);
+    ok(await ev(() => !window.__chuaTaiLai && !document.getElementById('updBar')), 'Chạm thanh → app tải lại bản mới, thanh biến mất');
+  }
   log('\nLỖI TRANG:', errs.length ? '\n'+errs.join('\n') : 'không có');
   log(fails ? fails+' mục KHÔNG đạt' : 'Tất cả đạt'); process.exitCode = fails ? 1 : 0;
   await b.close();

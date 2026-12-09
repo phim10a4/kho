@@ -2297,16 +2297,22 @@ function showDtNhapList(){
 }
 
 /* =================== CÀI NHƯ APP + CẬP NHẬT BẢN MỚI =================== */
+/* Thanh "Có bản mới": PHẢI chạm được (đừng để dính .toast{pointer-events:none}). */
+function showUpdateBar(w){
+  if (!w || $('updBar')) return;
+  const b = document.createElement('div'); b.id = 'updBar'; b.className = 'toast'; b.style.cursor = 'pointer';
+  b.style.top = 'auto'; b.style.bottom = '90px'; b.style.pointerEvents = 'auto'; b.style.zIndex = '9999';
+  b.textContent = '🔄 Có bản mới – bấm để cập nhật';
+  b.onclick = () => {
+    b.textContent = 'Đang cập nhật…';
+    try { w.postMessage('skipWaiting'); } catch(e){}
+    setTimeout(() => location.reload(), 2500);   // dự phòng nếu không có sự kiện đổi bản
+  };
+  document.body.appendChild(b);
+}
 if ('serviceWorker' in navigator && location.protocol === 'https:'){
   navigator.serviceWorker.register('sw.js').then(reg => {
-    const notify = w => {
-      if (!w || $('updBar')) return;
-      const b = document.createElement('div'); b.id = 'updBar'; b.className = 'toast'; b.style.cursor = 'pointer';
-      b.style.top = 'auto'; b.style.bottom = '90px';
-      b.textContent = '🔄 Có bản mới – bấm để cập nhật';
-      b.onclick = () => { b.textContent = 'Đang cập nhật…'; w.postMessage('skipWaiting'); };
-      document.body.appendChild(b);
-    };
+    const notify = w => showUpdateBar(w);
     if (reg.waiting && navigator.serviceWorker.controller) notify(reg.waiting);
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
