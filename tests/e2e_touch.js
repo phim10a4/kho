@@ -155,6 +155,24 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
   const o = await ev(() => getOrder(S.orderId).lines.map(l => l.act));
   ok(o[1]==='25+20' && o[2]==='', 'Món 2 gõ 25+20 rồi LƯU; món 3 không bị bấm nhầm ('+o.join('|')+')');
   ok(/245/.test(await p.textContent('#wTot')), 'Tổng đã cân = 245 ('+(await p.textContent('#wTot')).replace(/\s+/g,' ')+')');
+  { // v21: bấm ô đủ/thiếu/dư/chưa cân → chỉ hiện món nhóm đó, bấm lại → hiện tất cả
+    const all = (await p.$$('.wl')).length;
+    const cnt = await ev(() => orderCounts(getOrder(S.orderId).lines));
+    await tap('.wsum [data-f="todo"]', {wait:300});
+    const todoRows = await p.$$eval('.wl', els => els.map(e => +e.dataset.w));
+    const want = await ev(() => getOrder(S.orderId).lines.map((l,i) => (l.act===''||l.act==null) ? i : -1).filter(i => i>=0));
+    ok(todoRows.length===cnt.todo && JSON.stringify(todoRows)===JSON.stringify(want) && await p.$('.wsum [data-f="todo"].on') && await p.$('#wAll'),
+      'Bấm ô "chưa cân" → chỉ hiện '+cnt.todo+' món chưa cân, ô sáng lên');
+    if (process.env.SHOT5) { await ev(() => document.querySelectorAll('.toast').forEach(t => t.remove())); await p.screenshot({path: process.env.SHOT5}); }
+    await tap('.wsum [data-f="ok"]', {wait:300});
+    ok((await p.$$('.wl')).length===cnt.ok && !(await p.$('.wsum [data-f="todo"].on')), 'Bấm ô "đủ" → chỉ hiện '+cnt.ok+' món đủ');
+    await tap('.wsum [data-f="ok"]', {wait:300});
+    ok((await p.$$('.wl')).length===all && !(await p.$('.wsum .on')) && !(await p.$('#wAll')), 'Bấm lại ô "đủ" → hiện tất cả '+all+' món');
+    await tap('.wsum [data-f="over"]', {wait:300});
+    ok(cnt.over || /Không còn món nào dư/.test(await p.textContent('#main')), 'Lọc nhóm không có món → báo "Không còn món nào"');
+    await tap('#wAll', {wait:300});
+    ok((await p.$$('.wl')).length===all, 'Nút "Xem tất cả" → hiện lại đủ món');
+  }
   await tap('#saveBtn', {wait:500});   // XONG ĐƠN → hỏi món chưa cân
   if (await p.$('#cYes')) await tap('#cYes', {wait:500});
   if (await p.$('#cYes')) await tap('#cYes', {wait:1500});

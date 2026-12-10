@@ -275,6 +275,13 @@
   .stt.wait{background:#0d47a1;color:#fff} .stt.bad{background:var(--red);color:#fff}
   .wsum{display:flex;gap:6px;margin-bottom:10px} .wsum div{flex:1;background:#fff;border-radius:12px;padding:8px 2px;text-align:center;font-size:13px;color:#6b7a6e}
   .wsum b{display:block;font-size:22px}
+  .wsum div{cursor:pointer;border:2px solid transparent;transition:background .15s,box-shadow .15s;-webkit-tap-highlight-color:transparent}
+  .wsum div.on{background:#fffbe8;border-color:currentColor;box-shadow:0 2px 10px rgba(0,0,0,.14);color:#2b3a2e;font-weight:700}
+  .wsum div.on[data-f=ok]{background:#e9f7e6;border-color:var(--ok)} .wsum div.on[data-f=lack]{background:#fff1e3;border-color:var(--lack)}
+  .wsum div.on[data-f=over]{background:#e6f0fb;border-color:var(--over)} .wsum div.on[data-f=todo]{background:#f1ecf9;border-color:#8a7aa6}
+  .wfil{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border-radius:12px;padding:8px 12px;margin:0 0 10px;font-size:15px;color:#4a5a4d}
+  .wfil button{border:0;background:#eef3ec;color:var(--brand-d);border-radius:10px;padding:8px 12px;font:inherit;font-weight:700}
+  .wempty{background:#fff;border-radius:12px;padding:18px;text-align:center;color:#6b7a6e;font-size:16px;margin-bottom:10px}
   .wtot{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:10px 14px;margin:-4px 0 10px;border-left:6px solid var(--dt)}
   .wtot .l{font-size:13px;font-weight:800;color:#6b7a6e;line-height:1.2} .wtot .v{flex:1;text-align:right;font-size:24px;font-weight:800;color:var(--dt-d);line-height:1.2}
   .wtot .v small{display:block;font-size:13.5px;font-weight:500;color:#8a7aa6}
@@ -346,7 +353,7 @@
 <script>
 /* =================== CONFIG (giao diện) =================== */
 /* Số phiên bản hiện ở trang chủ + ⚙️ cài đặt. MỖI LẦN PHÁT HÀNH: tăng số này VÀ VERSION trong sw.js (phải khớp, test kiểm). */
-const APP_VERSION = 'v20';
+const APP_VERSION = 'v21';
 const UI = {
   LS_PREFIX: 'khoapp_',       // tiền tố lưu trên máy
   RETRY_SEC: 20,              // mất mạng: thử gửi lại sau mỗi 20 giây
@@ -1735,6 +1742,8 @@ function orderCounts(lines){
   lines.forEach(l => { if (l.act==='' || l.act==null) { c.todo++; return; } c[lineSt(l).cls]++; });
   return c;
 }
+/** Nhóm của 1 món ở màn cân (dùng cho ô lọc đủ/thiếu/dư/chưa cân). */
+function lineGroup(l){ return (l.act==='' || l.act==null) ? 'todo' : lineSt(l).cls; }
 function showOrders(){
   if (!canDt()) return showHome();
   S.screen='orders'; S.form=null; closePicker(); $('savebar').classList.add('hidden');
@@ -2123,6 +2132,7 @@ function ocrToOrder(res){
 /* ---------- Giao đơn: cân hàng ---------- */
 function showWeigh(id){
   const o = getOrder(id); if (!o) return showOrders();
+  if (S.orderId !== id) S.wFilter = '';
   S.screen='weigh'; S.orderId = id; S.form = null;
   setHeader(o.title, true, true);
   $('savebar').classList.remove('hidden');
@@ -2133,14 +2143,18 @@ function showWeigh(id){
 function renderWeigh(){
   const o = getOrder(S.orderId); if (!o) return;
   const c = orderCounts(o.lines);
+  const F = S.wFilter || '', FN = {ok:'đủ', lack:'thiếu', over:'dư', todo:'chưa cân'};
   $('main').innerHTML = syncBanner()+
     '<p class="muted whead" style="margin:0 2px 8px">'+esc(o.unit)+' · giao <b>'+fmtDate(o.date)+'</b>'+(o.edit?' · <b style="color:var(--over)">đang sửa đơn đã lưu</b>':'')+
       ' <button class="rnbtn" id="wEdit">✎ sửa ngày, tên đơn</button></p>'+
-    '<div class="wsum"><div><b style="color:var(--ok)">'+c.ok+'</b>đủ</div><div><b style="color:var(--lack)">'+c.lack+'</b>thiếu</div>'+
-      '<div><b style="color:var(--over)">'+c.over+'</b>dư</div><div><b style="color:#8a7aa6">'+c.todo+'</b>chưa cân</div></div>'+
+    '<div class="wsum">'+[['ok','var(--ok)','đủ'],['lack','var(--lack)','thiếu'],['over','var(--over)','dư'],['todo','#8a7aa6','chưa cân']].map(x =>
+      '<div data-f="'+x[0]+'"'+(F===x[0]?' class="on"':'')+'><b style="color:'+x[1]+'">'+c[x[0]]+'</b>'+x[2]+'</div>').join('')+'</div>'+
     (() => { const t = orderTotals(o.lines); return '<div class="wtot" id="wTot"><div class="l">TỔNG<br>ĐÃ CÂN</div><div class="v">'+esc(t.act)+
       '<small>đặt cả đơn '+esc(t.ordAll)+' · đã cân '+(o.lines.length - c.todo)+'/'+o.lines.length+' món</small></div></div>'; })()+
+    (F ? '<div class="wfil" id="wFil"><span>Đang xem <b>'+c[F]+' món '+FN[F]+'</b></span><button id="wAll">Xem tất cả '+o.lines.length+' món</button></div>' : '')+
+    (F && !c[F] ? '<div class="wempty">Không còn món nào '+FN[F]+'.</div>' : '')+
     o.lines.map((l,i) => {
+      if (F && lineGroup(l) !== F) return '';
       const done = l.act!=='' && l.act!=null, v = done ? parseQty(l.act) : null, st = done ? lineSt(l) : null, au = lineAU(l), gu = au || l.unit;
       const sub = (done ? (l.nsx ? 'NSX '+dd(l.nsx) : '<span class="nonsx">chưa ghi NSX</span>') : 'chưa cân')+
         (done && HAS_OP.test(l.act) ? ' · '+esc(l.act) : '')+(done ? '' : ' · dự trữ còn '+fmtNum(dtStockOf(o.unit, l.name)));
@@ -2164,6 +2178,9 @@ function renderWeigh(){
     toast(on ? l2.name+': đặt '+fmtNum(l2.ord)+' '+l2.unit+', giao cân theo '+UI.ALT_UNIT+(had?' – cân lại':'') : l2.name+': giao theo '+l2.unit+(had?' – cân lại':''));
     if (on) weighLine(+b.dataset.au); });
   const ed = $('wEdit'); if (ed) ed.onclick = editOrderHead;
+  document.querySelectorAll('.wsum [data-f]').forEach(b => b.onclick = () => {
+    S.wFilter = (S.wFilter === b.dataset.f) ? '' : b.dataset.f; renderWeigh(); });
+  const wa = $('wAll'); if (wa) wa.onclick = () => { S.wFilter = ''; renderWeigh(); };
 }
 /** Màn cân: sửa ngày giao + tên đơn (không cần bỏ đơn tạo lại). Đơn đã lưu: XONG ĐƠN sẽ ghi đè cùng mã, đúng ngày mới. */
 function editOrderHead(){
