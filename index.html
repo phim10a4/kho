@@ -295,7 +295,8 @@
   .wtot .l{font-size:13px;font-weight:800;color:#6b7a6e;line-height:1.2} .wtot .v{flex:1;text-align:right;font-size:24px;font-weight:800;color:var(--dt-d);line-height:1.2}
   .wtot .v small{display:block;font-size:13.5px;font-weight:500;color:#8a7aa6}
   .wl{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:12px;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.05);border-left:6px solid #d5cbe6;cursor:pointer}
-  .wl.ok{border-left-color:var(--ok)} .wl.lack{border-left-color:var(--lack)} .wl.over{border-left-color:var(--over)}
+  .wl.ok{border-left-color:var(--ok)} .wl .tg.accd{display:block;margin-top:4px}
+  .wl .rnbtn.okb{background:#e9f7e6;color:var(--ok);border-color:#bfe3b8} .wl .rnbtn.okb.on{background:#fff1e3;color:var(--lack);border-color:#f1c9a2} .wl.lack{border-left-color:var(--lack)} .wl.over{border-left-color:var(--over)}
   .wl .n{flex:1;min-width:0} .wl .n b{display:block;font-size:17px;word-break:break-word} .wl .n span{font-size:13.5px;color:#6b7a6e;overflow-wrap:anywhere}
   .wl .n span.nonsx{color:#b0a4c4}
   .wl .n span.tag-new{color:#fff;font-size:11px}
@@ -362,7 +363,7 @@
 <script>
 /* =================== CONFIG (giao diện) =================== */
 /* Số phiên bản hiện ở trang chủ + ⚙️ cài đặt. MỖI LẦN PHÁT HÀNH: tăng số này VÀ VERSION trong sw.js (phải khớp, test kiểm). */
-const APP_VERSION = 'v21';
+const APP_VERSION = 'v22';
 // Địa chỉ Apps Script (bản triển khai web app) – nơi ghi/đọc Google Sheet
 const API_URL = 'https://script.google.com/macros/s/AKfycbyjAKzg8t_4_2D_jHlin4Ywbt0KBjnqOG-7WGBj6qN3HdtPbDWP2ZvjYaWKm2oB5-QuEg/exec';
 const UI = {
@@ -1755,7 +1756,17 @@ function orderCounts(lines){
   return c;
 }
 /** Nhóm của 1 món ở màn cân (dùng cho ô lọc đủ/thiếu/dư/chưa cân). */
-function lineGroup(l){ return (l.act==='' || l.act==null) ? 'todo' : lineSt(l).cls; }
+/** Món thiếu ít mà người cân bấm "cho là đủ": chỉ đổi nhóm ở MÀN CÂN (ô đủ). Ảnh kết quả, tin nhắn, sheet vẫn ghi đúng số thiếu.
+ *  Lưu kèm số đã cân (okAct) → cân lại số khác thì tự bỏ. */
+function lineAccepted(l){
+  if (l.okAct == null || l.act === '' || l.act == null || l.okAct !== l.act || lineAU(l)) return false;
+  const st = lineSt(l); return st.cls === 'lack' && st.v > 0;
+}
+function lineGroup(l){ return (l.act==='' || l.act==null) ? 'todo' : lineAccepted(l) ? 'ok' : lineSt(l).cls; }
+/** Số đếm ở 4 ô màn cân (món "cho là đủ" tính vào đủ). */
+function weighCounts(lines){
+  const c = {ok:0, lack:0, over:0, todo:0}; lines.forEach(l => c[lineGroup(l)]++); return c;
+}
 function showOrders(){
   if (!canDt()) return showHome();
   S.screen='orders'; S.form=null; closePicker(); $('savebar').classList.add('hidden');
@@ -2154,7 +2165,7 @@ function showWeigh(id){
 }
 function renderWeigh(){
   const o = getOrder(S.orderId); if (!o) return;
-  const c = orderCounts(o.lines);
+  const c = weighCounts(o.lines), cAll = orderCounts(o.lines);
   const F = S.wFilter || '', FN = {ok:'đủ', lack:'thiếu', over:'dư', todo:'chưa cân'};
   $('main').innerHTML = syncBanner()+
     '<p class="muted whead" style="margin:0 2px 8px">'+esc(o.unit)+' · giao <b>'+fmtDate(o.date)+'</b>'+(o.edit?' · <b style="color:var(--over)">đang sửa đơn đã lưu</b>':'')+
@@ -2162,7 +2173,7 @@ function renderWeigh(){
     '<div class="wsum">'+[['ok','var(--ok)','đủ'],['lack','var(--lack)','thiếu'],['over','var(--over)','dư'],['todo','#8a7aa6','chưa cân']].map(x =>
       '<div data-f="'+x[0]+'"'+(F===x[0]?' class="on"':'')+'><b style="color:'+x[1]+'">'+c[x[0]]+'</b>'+x[2]+'</div>').join('')+'</div>'+
     (() => { const t = orderTotals(o.lines); return '<div class="wtot" id="wTot"><div class="l">TỔNG<br>ĐÃ CÂN</div><div class="v">'+esc(t.act)+
-      '<small>đặt cả đơn '+esc(t.ordAll)+' · đã cân '+(o.lines.length - c.todo)+'/'+o.lines.length+' món</small></div></div>'; })()+
+      '<small>đặt cả đơn '+esc(t.ordAll)+' · đã cân '+(o.lines.length - cAll.todo)+'/'+o.lines.length+' món</small></div></div>'; })()+
     (F ? '<div class="wfil" id="wFil"><span>Đang xem <b>'+c[F]+' món '+FN[F]+'</b></span><button id="wAll">Xem tất cả '+o.lines.length+' món</button></div>' : '')+
     (F && !c[F] ? '<div class="wempty">Không còn món nào '+FN[F]+'.</div>' : '')+
     o.lines.map((l,i) => {
@@ -2170,18 +2181,24 @@ function renderWeigh(){
       const done = l.act!=='' && l.act!=null, v = done ? parseQty(l.act) : null, st = done ? lineSt(l) : null, au = lineAU(l), gu = au || l.unit;
       const sub = (done ? (l.nsx ? 'NSX '+dd(l.nsx) : '<span class="nonsx">chưa ghi NSX</span>') : 'chưa cân')+
         (done && HAS_OP.test(l.act) ? ' · '+esc(l.act) : '')+(done ? '' : ' · dự trữ còn '+fmtNum(dtStockOf(o.unit, l.name)));
-      const rw = l.raw || l.name, isNew = !DT_BY_NAME[l.name];
-      return '<div class="wl'+(st?' '+st.cls:'')+'" data-w="'+i+'"><div class="n"><b>'+esc(l.name)+(isNew?' <span class="tag-new">MỚI</span>':'')+'</b><span>'+sub+'</span>'+
+      const rw = l.raw || l.name, isNew = !DT_BY_NAME[l.name], acc = lineAccepted(l), canAcc = acc || (st && st.cls==='lack' && v>0 && !au);
+      return '<div class="wl'+(st?' '+(acc?'ok acc':st.cls):'')+'" data-w="'+i+'"><div class="n"><b>'+esc(l.name)+(isNew?' <span class="tag-new">MỚI</span>':'')+'</b><span>'+sub+'</span>'+
         '<button class="rnbtn" data-rn="'+i+'">✎ đổi tên'+(rw!==l.name?' · trên đơn: '+esc(rw):'')+'</button>'+
+        (canAcc ? '<button class="rnbtn okb'+(acc?' on':'')+'" data-ok="'+i+'">'+(acc ? '↩ bỏ cho là đủ' : '✓ thiếu ít, cho là đủ')+'</button>' : '')+
         (l.unit !== UI.ALT_UNIT ? '<button class="rnbtn au'+(au?' on':'')+'" data-au="'+i+'">⇄ '+(au ? 'về giao theo '+esc(l.unit) : 'giao theo '+esc(UI.ALT_UNIT))+'</button>' : '')+'</div>'+
         '<div class="r"><div class="d">đặt '+fmtNum(l.ord)+' '+esc(l.unit)+'</div>'+
-        (done ? '<div class="v">'+fmtNum(v||0)+' '+esc(gu)+'</div><span class="tg '+st.cls+'">'+(v===0?'không giao':st.text)+'</span>'
+        (done ? '<div class="v">'+fmtNum(v||0)+' '+esc(gu)+'</div><span class="tg '+st.cls+'">'+(v===0?'không giao':st.text)+'</span>'+(acc?'<span class="tg ok accd">✓ cho là đủ</span>':'')
               : au ? '<div class="d">cân theo '+esc(au)+'</div>' : '<button class="dubtn" data-du="'+i+'">ĐỦ ✓</button>')+'</div></div>';
     }).join('')+
     '<div class="linkbtns"><button onclick="showOrders()">‹ Lưu tạm, cân sau</button><button class="red" onclick="dropOrder()">🗑 Bỏ đơn này</button></div>';
   document.querySelectorAll('[data-du]').forEach(b => b.onclick = e => { e.stopPropagation();
     const o2 = getOrder(S.orderId), l = o2.lines[+b.dataset.du]; l.act = toVN(String(l.ord)); putOrder(o2); renderWeigh(); });
   document.querySelectorAll('[data-w]').forEach(r => r.onclick = () => weighLine(+r.dataset.w));
+  document.querySelectorAll('[data-ok]').forEach(b => b.onclick = e => { e.stopPropagation();
+    const o2 = getOrder(S.orderId), l2 = o2.lines[+b.dataset.ok], on = !lineAccepted(l2);
+    if (on) l2.okAct = l2.act; else delete l2.okAct;
+    putOrder(o2); renderWeigh();
+    toast(on ? l2.name+': tính vào ĐỦ (vẫn ghi '+lineSt(l2).text+')' : l2.name+': về lại THIẾU'); });
   document.querySelectorAll('[data-rn]').forEach(b => b.onclick = e => { e.stopPropagation(); renameWeighLine(+b.dataset.rn); });
   document.querySelectorAll('[data-au]').forEach(b => b.onclick = e => { e.stopPropagation();
     const o2 = getOrder(S.orderId), l2 = o2.lines[+b.dataset.au], on = !lineAU(l2);

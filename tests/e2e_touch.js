@@ -173,6 +173,21 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
     await tap('#wAll', {wait:300});
     ok((await p.$$('.wl')).length===all, 'Nút "Xem tất cả" → hiện lại đủ món');
   }
+  { // v22: món thiếu ít → "cho là đủ": vào ô đủ ở màn cân, nhưng kết quả vẫn ghi thiếu
+    const c0 = await ev(() => weighCounts(getOrder(S.orderId).lines));
+    ok(!!(await p.$('[data-ok="1"]')) && !(await p.$('[data-ok="0"]')), 'Món thiếu có nút "cho là đủ", món đủ thì không');
+    await tap('[data-ok="1"]', {wait:300});
+    const c1 = await ev(() => weighCounts(getOrder(S.orderId).lines));
+    ok(c1.ok===c0.ok+1 && c1.lack===c0.lack-1 && /cho là đủ/.test(await p.textContent('[data-w="1"]')) && /thiếu 5/.test(await p.textContent('[data-w="1"]')),
+      'Bấm "cho là đủ" → ô đủ '+c0.ok+'→'+c1.ok+', dòng vẫn hiện "thiếu 5"');
+    await tap('.wsum [data-f="ok"]', {wait:300});
+    ok((await p.$$('.wl')).length===c1.ok, 'Lọc ô đủ → có cả món cho là đủ');
+    if (process.env.SHOT6) { await ev(() => document.querySelectorAll('.toast').forEach(t => t.remove())); await p.screenshot({path: process.env.SHOT6}); }
+    await tap('.wsum [data-f="ok"]', {wait:300});
+    ok(await ev(() => { const l = getOrder(S.orderId).lines[1]; l.act = '25+21'; return lineAccepted(l); })===false, 'Cân lại số khác → tự bỏ "cho là đủ"');
+    await ev(() => { const o = getOrder(S.orderId); o.lines[1].act = '25+20'; putOrder(o); renderWeigh(); });
+    await tap('[data-ok="1"]', {wait:300});
+  }
   await tap('#saveBtn', {wait:500});   // XONG ĐƠN → hỏi món chưa cân
   if (await p.$('#cYes')) await tap('#cYes', {wait:500});
   if (await p.$('#cYes')) await tap('#cYes', {wait:1500});
@@ -180,6 +195,7 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
   await p.waitForTimeout(1500);
   ok(await screen()==='result' && !!(await p.$('#resImg')), 'Có ảnh kết quả');
   ok(/Tổng đặt 280 kg · tổng thực 245 kg/.test(await p.textContent('#resMsg')), 'Tin nhắn có dòng tổng');
+  ok(/thiếu 5/.test(await p.textContent('#resMsg')), 'Kết quả vẫn ghi món "cho là đủ" là thiếu 5');
 
   // ===== ĐẶT THEO CON, GIAO THEO KG + SỬA NGÀY =====
   const deId = await ev(() => { const id = newDtId('GD'); putOrder({id, unit:'BLP', date:'2026-12-09', title:'ĐƠN DÊ', created:Date.now(),
