@@ -233,6 +233,16 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
   await tapText('Xuất dự trữ'); ok(await ev(() => S.form && S.form.type)==='DTX', 'Mở Xuất dự trữ');
   await ev(() => showHome()); await tapText('Tồn dự trữ'); ok(await screen()==='dtstock', 'Mở Tồn dự trữ');
   ok(/Gà loại I CĐ/.test(await p.textContent('#main')), 'Tồn dự trữ có Gà loại I CĐ (300−200=100)');
+  { // v23: lọc Còn tồn / Tất cả
+    const zero = await ev(() => { const U = DT_STOCK[DT_ST_UNIT]||{}; return Object.keys(U).filter(n => !(U[n].q > 1e-9) && U[n].old > 1e-9).length; });
+    const nOn = (await p.$$('#dslist .stock-item')).length, zOn = (await p.$$('#dslist .q.zero')).length;
+    await tap('#dsf [data-f="0"]', {wait:300});
+    const nAll = (await p.$$('#dslist .stock-item')).length;
+    ok(zOn===0 && nAll===nOn+zero && !!(await p.$('#dsf [data-f="0"].on')), 'Còn tồn: '+nOn+' món (không có món 0) · Tất cả: '+nAll+' món');
+    await tap('#dsf [data-f="1"]', {wait:300});
+    ok((await p.$$('#dslist .stock-item')).length===nOn && await ev(() => lsGet('dt_st_all'))==='0', 'Bấm lại Còn tồn → ẩn món 0, máy nhớ lựa chọn');
+    if (process.env.SHOT7) await p.screenshot({path: process.env.SHOT7});
+  }
   await ev(() => showHome()); await p.waitForTimeout(200); await tapText('⚙️ cài đặt', 300); ok(!!(await p.$('#vibChips')), 'Mở cài đặt rung');
   await tap('#setOk');
 

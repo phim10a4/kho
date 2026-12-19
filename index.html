@@ -270,6 +270,9 @@
   .dtile small{display:block;font-size:12px;font-weight:600;background:#ffd54f;color:#4b2a86;border-radius:8px;padding:1px 6px;margin-top:2px}
   .dtile:active{transform:scale(.98)}
   .add-dash.p{border-color:#b89be3;color:var(--dt-d)}
+  .seg{display:flex;background:#fff;border-radius:12px;padding:4px;gap:4px;margin-bottom:10px}
+  .seg button{flex:1;border:0;background:transparent;border-radius:9px;padding:10px 6px;font:inherit;font-size:16px;font-weight:600;color:#6b7a6e}
+  .seg button.on{background:var(--dt);color:#fff}
   .dt-note{background:var(--dt-bg);color:var(--dt-d);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4;margin-bottom:10px}
   .big2{display:flex;gap:10px;margin-bottom:12px}
   .big2 button{flex:1;border:0;border-radius:14px;padding:16px 8px;font-size:18px;font-weight:800;font-family:inherit;color:#fff;background:var(--dt-grad)}
@@ -363,7 +366,7 @@
 <script>
 /* =================== CONFIG (giao diện) =================== */
 /* Số phiên bản hiện ở trang chủ + ⚙️ cài đặt. MỖI LẦN PHÁT HÀNH: tăng số này VÀ VERSION trong sw.js (phải khớp, test kiểm). */
-const APP_VERSION = 'v22';
+const APP_VERSION = 'v23';
 // Địa chỉ Apps Script (bản triển khai web app) – nơi ghi/đọc Google Sheet
 const API_URL = 'https://script.google.com/macros/s/AKfycbyjAKzg8t_4_2D_jHlin4Ywbt0KBjnqOG-7WGBj6qN3HdtPbDWP2ZvjYaWKm2oB5-QuEg/exec';
 const UI = {
@@ -2453,6 +2456,8 @@ async function deleteDoneOrder(o){
 
 /* ---------- Tồn dự trữ ---------- */
 let DT_ST_UNIT = '', DT_ST_Q = '';
+/** Tồn dự trữ: true = chỉ hiện món còn tồn (> 0), false = hiện cả món đã về 0. Mỗi máy tự nhớ (localStorage khoapp_dt_st_all). */
+let DT_ST_ONLY = lsGet('dt_st_all') !== '1';
 function showDtStock(){
   if (!canDt()) return showHome();
   S.screen='dtstock'; S.form=null; closePicker(); $('savebar').classList.add('hidden');
@@ -2462,6 +2467,7 @@ function showDtStock(){
     '<div class="chips" id="stKho" style="margin-bottom:10px">'+S.dt.units.map(u => '<button class="chip'+(DT_ST_UNIT===u?' on':'')+'" data-u="'+esc(u)+'">'+esc(u)+'</button>').join('')+'</div>'+
     '<div class="dt-note">Không cộng vào tồn kho chung. Tồn thấp nhất là 0 – giao quá phần dự trữ thì phần vượt ghi là <b>“lấy từ hàng cũ chưa đếm”</b>.</div>'+
     '<input class="txt" id="dsq" placeholder="🔍 Tìm tên hàng…" value="'+esc(DT_ST_Q)+'" autocomplete="off" style="margin-bottom:10px">'+
+    '<div class="seg" id="dsf"></div>'+
     '<div class="card dts" id="dslist" style="padding:2px 12px"></div>'+
     '<div class="linkbtns"><button onclick="showDtNhapList()">📋 Phiếu nhập / xuất dự trữ đã ghi</button></div>'+
     '<div class="linkbtns"><button onclick="openForm(\'DTN\')">⬇ Nhập dự trữ</button><button onclick="openForm(\'DTX\')">⬆ Xuất dự trữ</button></div>';
@@ -2472,7 +2478,11 @@ function showDtStock(){
 function renderDtStock(){
   if (!$('dslist')) return;
   const U = DT_STOCK[DT_ST_UNIT] || {}, nq = norm(DT_ST_Q), words = nq ? nq.split(' ') : [];
-  const list = Object.keys(U).filter(n => (U[n].q > 1e-9 || U[n].old > 1e-9) && words.every(w => norm(n).indexOf(w) >= 0))
+  const all = Object.keys(U).filter(n => (U[n].q > 1e-9 || U[n].old > 1e-9) && words.every(w => norm(n).indexOf(w) >= 0));
+  const nIn = all.filter(n => U[n].q > 1e-9).length;
+  $('dsf').innerHTML = '<button data-f="1"'+(DT_ST_ONLY?' class="on"':'')+'>Còn tồn ('+nIn+')</button><button data-f="0"'+(DT_ST_ONLY?'':' class="on"')+'>Tất cả ('+all.length+')</button>';
+  $('dsf').querySelectorAll('button').forEach(b => b.onclick = () => { DT_ST_ONLY = b.dataset.f==='1'; lsSet('dt_st_all', DT_ST_ONLY?'0':'1'); renderDtStock(); });
+  const list = all.filter(n => !DT_ST_ONLY || U[n].q > 1e-9)
     .map(n => ({n, c:U[n], g:(ITEM_BY_NAME[n] && ITEM_BY_NAME[n].group) || 'KHÁC', u:unitOf(n)}))
     .sort((a,b) => a.g.localeCompare(b.g,'vi') || a.n.localeCompare(b.n,'vi'));
   let lastG = null;
@@ -2480,7 +2490,7 @@ function renderDtStock(){
     let h = ''; if (x.g !== lastG){ lastG = x.g; h = '<div class="grp">'+esc(x.g)+'</div>'; }
     return h+'<div class="stock-item" data-n="'+esc(x.n)+'"><div class="n">'+esc(x.n)+(x.c.old > 1e-9 ? '<div class="k">đã lấy từ hàng cũ chưa đếm: '+fmtNum(x.c.old)+' '+esc(x.u)+'</div>' : '')+'</div>'+
       '<div class="q'+(x.c.q > 1e-9 ? '' : ' zero')+'">'+fmtNum(x.c.q)+' '+esc(x.u)+'</div></div>';
-  }).join('') : '<p class="empty-note">Chưa có hàng dự trữ cho '+esc(DT_ST_UNIT||'đơn vị này')+'.</p>';
+  }).join('') : '<p class="empty-note">'+(DT_ST_ONLY && all.length ? 'Không có món nào còn tồn'+(words.length?' khớp ô tìm':'')+' ở '+esc(DT_ST_UNIT)+'. Bấm <b>Tất cả</b> để xem món đã hết.' : 'Chưa có hàng dự trữ cho '+esc(DT_ST_UNIT||'đơn vị này')+'.')+'</p>';
   document.querySelectorAll('#dslist .stock-item').forEach(r => r.onclick = () => dtHistory(DT_ST_UNIT, r.dataset.n));
 }
 function dtHistory(unit, name){

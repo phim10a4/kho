@@ -237,6 +237,8 @@ function fakeFetch(url, opt){
   await w.refreshBase(); await sleep(20);
   ok(dtStock('BLP','Chả lụa') === 0 && dtOld('BLP','Chả lụa') === 100, 'Tải lại từ server: tồn dự trữ vẫn đúng');
   w.showDtStock();
+  ok(!/Chả lụa/.test(d.getElementById('dslist').textContent) && /Còn tồn/.test(d.getElementById('dsf').textContent), 'Tồn dự trữ mặc định "Còn tồn": ẩn món đã về 0');
+  d.querySelector('#dsf [data-f="0"]').click();
   ok(/Chả lụa/.test(d.getElementById('dslist').textContent) && /hàng cũ chưa đếm: 100/.test(d.getElementById('dslist').textContent), 'Màn Tồn dự trữ hiện “đã lấy từ hàng cũ chưa đếm”');
   // Sửa đơn đã lưu, rồi xoá đơn → dự trữ cộng trả lại
   w.showOrderResult(ord.id); d.getElementById('resEdit').click();
