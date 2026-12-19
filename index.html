@@ -368,7 +368,7 @@
 <script>
 /* =================== CONFIG (giao diện) =================== */
 /* Số phiên bản hiện ở trang chủ + ⚙️ cài đặt. MỖI LẦN PHÁT HÀNH: tăng số này VÀ VERSION trong sw.js (phải khớp, test kiểm). */
-const APP_VERSION = 'v24';
+const APP_VERSION = 'v25';
 // Địa chỉ Apps Script (bản triển khai web app) – nơi ghi/đọc Google Sheet
 const API_URL = 'https://script.google.com/macros/s/AKfycbyjAKzg8t_4_2D_jHlin4Ywbt0KBjnqOG-7WGBj6qN3HdtPbDWP2ZvjYaWKm2oB5-QuEg/exec';
 const UI = {
@@ -749,7 +749,7 @@ function rerenderSafe(){
 /* =================== ĐIỀU HƯỚNG =================== */
 async function goBack(){
   if (S.screen==='weigh' || S.screen==='neworder' || S.screen==='result') return showOrders();
-  if (S.screen==='dtnhaplist') return showDtStock();
+  if (S.screen==='dtnhaplist' || S.screen==='dtstkimg') return showDtStock();
   if (S.form && S.form.lines.length && S.form.dirty){
     const ok = await confirmBox('Thoát phiếu?', S.form.key ? 'Những thay đổi chưa lưu sẽ bị bỏ.'
       : 'Phiếu chưa lưu. Những gì đã điền vẫn được giữ trên máy, lần sau mở lại sẽ thấy.', 'Thoát', 'btn-red');
@@ -2460,6 +2460,7 @@ async function deleteDoneOrder(o){
 
 /* ---------- Tồn dự trữ ---------- */
 let DT_ST_UNIT = '', DT_ST_Q = '';
+let DT_ST_LIST = null;   // danh sách đang hiện (để vẽ ảnh báo cáo)
 const DT_ST_ALL = '*';   // chọn "TẤT CẢ ĐƠN VỊ" ở Tồn dự trữ
 /** Tồn dự trữ: true = chỉ hiện món còn tồn (> 0), false = hiện cả món đã về 0. Mỗi máy tự nhớ (localStorage khoapp_dt_st_all). */
 let DT_ST_ONLY = lsGet('dt_st_all') !== '1';
@@ -2474,10 +2475,12 @@ function showDtStock(){
     '<input class="txt" id="dsq" placeholder="🔍 Tìm tên hàng…" value="'+esc(DT_ST_Q)+'" autocomplete="off" style="margin-bottom:10px">'+
     '<div class="seg" id="dsf"></div>'+
     '<div class="card dts" id="dslist" style="padding:2px 12px"></div>'+
+    '<button class="btn-install" id="dsImg" style="background:var(--dt-grad);box-shadow:0 3px 10px rgba(75,42,134,.3)">📷 ẢNH BÁO CÁO TỒN – GỬI ZALO</button>'+
     '<div class="linkbtns"><button onclick="showDtNhapList()">📋 Phiếu nhập / xuất dự trữ đã ghi</button></div>'+
     '<div class="linkbtns"><button onclick="openForm(\'DTN\')">⬇ Nhập dự trữ</button><button onclick="openForm(\'DTX\')">⬆ Xuất dự trữ</button></div>';
   document.querySelectorAll('#stKho [data-u]').forEach(b => b.onclick = () => { DT_ST_UNIT = b.dataset.u; showDtStock(); });
   $('dsq').oninput = e => { DT_ST_Q = e.target.value; renderDtStock(); };
+  $('dsImg').onclick = showDtStockImage;
   renderDtStock(); window.scrollTo(0,0);
 }
 function renderDtStock(){
@@ -2493,6 +2496,8 @@ function renderDtStock(){
   const list = all.filter(x => !DT_ST_ONLY || x.c.q > 1e-9)
     .map(x => Object.assign(x, {g:(ITEM_BY_NAME[x.n] && ITEM_BY_NAME[x.n].group) || 'KHÁC', u:unitOf(x.n)}))
     .sort((a,b) => units.indexOf(a.un) - units.indexOf(b.un) || a.g.localeCompare(b.g,'vi') || a.n.localeCompare(b.n,'vi'));
+  DT_ST_LIST = {list, units, all:ALL, only:DT_ST_ONLY, q:DT_ST_Q.trim()};
+  const ib = $('dsImg'); if (ib) ib.disabled = !list.length;
   let lastU = null, lastG = null;
   const where = ALL ? 'các đơn vị' : esc(DT_ST_UNIT||'đơn vị này');
   $('dslist').innerHTML = list.length ? list.map(x => {
@@ -2503,6 +2508,106 @@ function renderDtStock(){
       '<div class="q'+(x.c.q > 1e-9 ? '' : ' zero')+'">'+fmtNum(x.c.q)+' '+esc(x.u)+'</div></div>';
   }).join('') : '<p class="empty-note">'+(DT_ST_ONLY && all.length ? 'Không có món nào còn tồn'+(words.length?' khớp ô tìm':'')+' ở '+where+'. Bấm <b>Tất cả</b> để xem món đã hết.' : 'Chưa có hàng dự trữ cho '+where+'.')+'</p>';
   document.querySelectorAll('#dslist .stock-item').forEach(r => r.onclick = () => dtHistory(r.dataset.u, r.dataset.n));
+}
+/** Ảnh báo cáo tồn dự trữ: đúng những gì đang hiện ở màn Tồn dự trữ (đơn vị / tất cả, Còn tồn / Tất cả, ô tìm).
+ *  KHÔNG có dòng "đã lấy từ hàng cũ chưa đếm" (báo cáo cho sếp). */
+async function dtStockImage(d){
+  const W = RES_IMG.W, F = RES_IMG.FONT, P = 44;
+  const cv = document.createElement('canvas'); let g = null;
+  try{ g = cv.getContext('2d'); }catch(e){}
+  if (!g) return null;
+  try{ if (document.fonts && document.fonts.load) await Promise.race([
+    Promise.all([document.fonts.load("700 34px 'Be Vietnam Pro'"), document.fonts.load("400 26px 'Be Vietnam Pro'")]),
+    new Promise(r => setTimeout(r, 1500))]); }catch(e){}
+  const C = {dt:'#4b2a86', dt2:'#6a3fb5', txt:'#212121', mute:'#6b7a6e', line:'#e6e0ef', zero:'#9e9e9e', grp:'#6a3fb5'};
+  const fnt = (w, sz) => w+' '+sz+'px '+F;
+  const xQ = W-P, nameW = W - 2*P - 330;
+  const wrap = (t, font, maxW) => { g.font = font; const out = []; let cur = '';
+    String(t).split(' ').forEach(w => { const tr = cur ? cur+' '+w : w; if (g.measureText(tr).width <= maxW || !cur) cur = tr; else { out.push(cur); cur = w; } });
+    if (cur) out.push(cur); return out; };
+  const now = new Date(), stamp = pad(now.getHours())+':'+pad(now.getMinutes())+' ngày '+pad(now.getDate())+'/'+pad(now.getMonth()+1)+'/'+now.getFullYear();
+  const title = 'TỒN DỰ TRỮ' + (d.all ? '' : ' – '+d.list[0].un);
+  const sub = (d.all ? 'Tất cả đơn vị · ' : '')+'Cập nhật '+stamp+(d.only ? '' : ' · gồm cả món đã hết')+(d.q ? ' · lọc: “'+d.q+'”' : '');
+  const titleL = wrap(title, fnt(800, 50), W-2*P), subL = wrap(sub, fnt(500, 28), W-2*P);
+  // các khối: đơn vị (khi tất cả) → nhóm → món; cuối mỗi đơn vị có dòng TỔNG theo ĐVT
+  const blocks = []; let lastU = null, lastG = null, tot = {};
+  const flushTot = () => { if (lastU !== null){ const t = Object.keys(tot).filter(u => tot[u] > 1e-9).map(u => fmtNum(Math.round(tot[u]*1000)/1000)+(u?' '+u:'')).join(' + ');
+    blocks.push({k:'tot', t: t || '0', h:78}); } tot = {}; };
+  d.list.forEach(x => {
+    if (x.un !== lastU){ flushTot(); lastU = x.un; lastG = null; if (d.all) blocks.push({k:'unit', t:x.un, h:76}); }
+    if (x.g !== lastG){ lastG = x.g; blocks.push({k:'grp', t:x.g, h:58}); }
+    const nl = wrap(x.n, fnt(600, 34), nameW);
+    blocks.push({k:'row', x, nl, h: Math.max(72, 22 + nl.length*44)});
+    tot[x.u||''] = (tot[x.u||''] || 0) + (x.c.q > 1e-9 ? x.c.q : 0);
+  });
+  flushTot();
+  const nIn = d.list.filter(x => x.c.q > 1e-9).length;
+  const headH = 40 + titleL.length*62 + subL.length*38 + 34, sumH = 96, footH = 70;
+  const H = headH + sumH + blocks.reduce((a,b) => a+b.h, 0) + footH;
+  cv.width = W; cv.height = H;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const gr = g.createLinearGradient(0, 0, W, headH); gr.addColorStop(0, C.dt); gr.addColorStop(1, '#8e5bd6');
+  g.fillStyle = gr; g.fillRect(0, 0, W, headH);
+  g.fillStyle = '#fff'; g.textBaseline = 'top'; g.textAlign = 'left';
+  let y = 40; g.font = fnt(800, 50); titleL.forEach(t => { g.fillText(t, P, y); y += 62; });
+  g.font = fnt(500, 28); g.fillStyle = 'rgba(255,255,255,.9)'; subL.forEach(t => { g.fillText(t, P, y+4); y += 38; });
+  // dòng tóm tắt
+  y = headH + 22; g.fillStyle = '#f1ebfb'; g.beginPath(); (g.roundRect ? g.roundRect(P, y, W-2*P, 60, 14) : g.rect(P, y, W-2*P, 60)); g.fill();
+  g.fillStyle = C.dt; g.font = fnt(700, 28); g.textAlign = 'left';
+  g.fillText(nIn+' món còn tồn'+(d.list.length > nIn ? ' · '+(d.list.length-nIn)+' món đã hết' : ''), P+22, y+14);
+  g.textAlign = 'right'; g.font = fnt(700, 24); g.fillStyle = C.mute; g.fillText('SỐ LƯỢNG', xQ-8, y+17);
+  y = headH + sumH;
+  let i = 0;
+  blocks.forEach(b => {
+    if (b.k === 'unit'){ g.fillStyle = C.dt2; g.fillRect(0, y+10, W, b.h-14); g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = fnt(800, 36); g.fillText(b.t, P, y+22); i = 0; }
+    else if (b.k === 'grp'){ g.fillStyle = C.grp; g.textAlign = 'left'; g.font = fnt(800, 25); g.fillText(b.t.toUpperCase(), P+8, y+22); g.fillStyle = C.line; g.fillRect(P, y+b.h-3, W-2*P, 2); }
+    else if (b.k === 'row'){
+      const x = b.x, z = !(x.c.q > 1e-9);
+      g.fillStyle = i++ % 2 ? '#fbfafd' : '#fff'; g.fillRect(P, y, W-2*P, b.h);
+      let yy = y + 16; g.textAlign = 'left'; g.fillStyle = z ? C.zero : C.txt; g.font = fnt(600, 34);
+      b.nl.forEach(t => { g.fillText(t, P+16, yy); yy += 44; });
+      g.textAlign = 'right'; g.font = fnt(800, 36); g.fillStyle = z ? C.zero : C.txt;
+      g.fillText(fmtNum(z ? 0 : x.c.q)+(x.u ? ' '+x.u : ''), xQ-8, y+14);
+      g.fillStyle = C.line; g.fillRect(P, y+b.h-1, W-2*P, 1);
+    }
+    else if (b.k === 'tot'){
+      g.fillStyle = '#f1ebfb'; g.fillRect(P, y+6, W-2*P, b.h-18); g.fillStyle = C.dt2; g.fillRect(P, y+6, W-2*P, 3);
+      g.textAlign = 'left'; g.fillStyle = C.dt; g.font = fnt(800, 30); g.fillText('TỔNG', P+16, y+24);
+      g.textAlign = 'right'; g.font = fnt(800, 32); g.fillText(b.t, xQ-8, y+22);
+    }
+    y += b.h;
+  });
+  g.textAlign = 'center'; g.font = fnt(400, 22); g.fillStyle = '#9a9aa6';
+  g.fillText(RES_IMG.FOOT+(S.user ? ' · '+S.user : '')+' · lập lúc '+stamp, W/2, y+24);
+  return cv;
+}
+function showDtStockImage(){
+  const d = DT_ST_LIST; if (!d || !d.list.length){ toast('Không có món nào để báo cáo', true); return; }
+  S.screen = 'dtstkimg'; S.form = null;
+  setHeader('Ảnh báo cáo tồn', true, true);
+  const name = 'TonDuTru_'+(d.all ? 'TatCa' : norm(d.list[0].un).replace(/[^a-z0-9]+/g,''))+'_'+todayStr()+'.png';
+  let blob = null;
+  $('main').innerHTML = '<p class="sum" style="margin:0 2px 8px">Ảnh đúng như màn Tồn dự trữ đang lọc'+(d.all ? ' (tất cả đơn vị)' : ' ('+esc(d.list[0].un)+')')+
+      ', <b>không có</b> dòng “hàng cũ chưa đếm”.</p>'+
+    '<div id="dsPic"><p class="empty-note">Đang vẽ ảnh…</p></div>'+
+    '<div class="linkbtns"><button onclick="showDtStock()">‹ Về Tồn dự trữ</button></div>';
+  $('savebar').classList.remove('hidden');
+  const needImg = () => { if (blob) return true; toast('Ảnh chưa vẽ xong hoặc máy không tạo được ảnh'); return false; };
+  $('cancelBtn').textContent = '⬇ Lưu ảnh';
+  $('cancelBtn').onclick = () => { if (!needImg()) return; saveBlob(blob, name); toast('Đã lưu ảnh vào máy (Tải xuống / Thư viện ảnh)'); };
+  $('saveBtn').textContent = '📤 GỬI ẢNH ZALO'; $('saveBtn').style.background = 'var(--dt-grad)';
+  $('saveBtn').onclick = () => {
+    if (!needImg()) return;
+    const f = new File([blob], name, {type:'image/png'});
+    if (navigator.canShare && navigator.canShare({files:[f]})) navigator.share({files:[f]}).catch(()=>{});
+    else { saveBlob(blob, name); toast('Máy không gửi thẳng được – ảnh đã lưu, mở Zalo chọn ảnh để gửi'); }
+  };
+  window.scrollTo(0,0);
+  dtStockImage(d).then(cv => { if (!cv || S.screen!=='dtstkimg') return;
+    cv.toBlob(b => { if (!b || S.screen!=='dtstkimg') return; blob = b;
+      $('dsPic').innerHTML = '<img class="resimg" id="dsImgPic" alt="Báo cáo tồn dự trữ" src="'+URL.createObjectURL(b)+'">'+
+        '<div class="resimg-hint">Nhấn giữ ảnh để lưu / chia sẻ, hoặc dùng nút bên dưới</div>'; }, 'image/png');
+  }).catch(() => { $('dsPic').innerHTML = '<p class="empty-note">Máy này không tạo được ảnh.</p>'; });
 }
 function dtHistory(unit, name){
   const u = unitOf(name), c = (DT_STOCK[unit]||{})[name] || {q:0, old:0}, h = [];

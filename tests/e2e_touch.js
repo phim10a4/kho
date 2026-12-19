@@ -254,6 +254,18 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
     await ev(() => closeModal());
     await tap('#stKho [data-u="BLP"]', {wait:300});
     ok(!(await p.$('#dslist .dtu')), 'Chọn lại BLP → chỉ BLP');
+    // v25: ảnh báo cáo tồn
+    await tap('#dsImg', {wait:2500});
+    ok(await screen()==='dtstkimg' && !!(await p.$('#dsImgPic')), 'Bấm ẢNH BÁO CÁO TỒN → có ảnh');
+    const sz = await p.evaluate(() => { const im = $('dsImgPic'); return im.naturalWidth+'x'+im.naturalHeight; });
+    ok(/^1080x\d+/.test(sz), 'Ảnh rộng 1080 ('+sz+')');
+    if (process.env.SHOT10) { const im = await p.$('#dsImgPic'); await im.screenshot({path: process.env.SHOT10}); }
+    await ev(() => goBack()); await p.waitForTimeout(300);
+    ok(await screen()==='dtstock', 'Nút quay lại → về Tồn dự trữ');
+    await tap('#stKho [data-u="*"]', {wait:300}); await tap('#dsf [data-f="0"]', {wait:300}); await tap('#dsImg', {wait:2500});
+    if (process.env.SHOT11) { const im = await p.$('#dsImgPic'); if (im) await im.screenshot({path: process.env.SHOT11}); }
+    ok(!!(await p.$('#dsImgPic')), 'Ảnh tất cả đơn vị + gồm món đã hết');
+    await ev(() => showDtStock()); await tap('#dsf [data-f="1"]', {wait:300}); await tap('#stKho [data-u="BLP"]', {wait:300});
   }
   await ev(() => showHome()); await p.waitForTimeout(200); await tapText('⚙️ cài đặt', 300); ok(!!(await p.$('#vibChips')), 'Mở cài đặt rung');
   await tap('#setUpd', {wait:1500});
