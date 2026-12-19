@@ -261,6 +261,8 @@
   .dtile small{display:block;font-size:12px;font-weight:600;background:#ffd54f;color:#4b2a86;border-radius:8px;padding:1px 6px;margin-top:2px}
   .dtile:active{transform:scale(.98)}
   .add-dash.p{border-color:#b89be3;color:var(--dt-d)}
+  .dts .dtu{margin:12px -12px 0;padding:8px 12px;background:var(--dt);color:#fff;font-weight:800;font-size:17px;letter-spacing:.5px}
+  .dts .dtu:first-child{margin-top:-2px;border-radius:14px 14px 0 0}
   .seg{display:flex;background:#fff;border-radius:12px;padding:4px;gap:4px;margin-bottom:10px}
   .seg button{flex:1;border:0;background:transparent;border-radius:9px;padding:10px 6px;font:inherit;font-size:16px;font-weight:600;color:#6b7a6e}
   .seg button.on{background:var(--dt);color:#fff}
@@ -357,7 +359,7 @@
 <script>
 /* =================== CONFIG (giao diện) =================== */
 /* Số phiên bản hiện ở trang chủ + ⚙️ cài đặt. MỖI LẦN PHÁT HÀNH: tăng số này VÀ VERSION trong sw.js (phải khớp, test kiểm). */
-const APP_VERSION = 'v23';
+const APP_VERSION = 'v24';
 const UI = {
   LS_PREFIX: 'khoapp_',       // tiền tố lưu trên máy
   RETRY_SEC: 20,              // mất mạng: thử gửi lại sau mỗi 20 giây
@@ -1259,9 +1261,11 @@ function showDeviceSettings(){
            '<p class="muted" style="margin-top:8px">Bấm thử từng mức để cảm nhận. Chỉ áp dụng cho máy này.</p>'
          : '<p class="muted">Máy này (hoặc trình duyệt này) không cho trang web rung – thường gặp trên iPhone.</p>')+
     '<span class="lb" style="margin-top:14px">Cài app lên máy</span>'+installInfoHtml()+
-    '<p class="muted" style="margin-top:12px">Phiên bản app: <b>'+APP_VERSION+'</b>'+(isStandalone()?' (đang chạy như app)':' (đang mở trong trình duyệt)')+'</p>'+
+    '<span class="lb" style="margin-top:14px">Phiên bản app: <b>'+APP_VERSION+'</b>'+(isStandalone()?' · đang chạy như app':' · đang mở trong trình duyệt')+'</span>'+
+    '<button class="btn-install" id="setUpd" style="background:var(--brand-d)">🔄 KIỂM TRA BẢN CẬP NHẬT</button><p class="muted" id="updMsg" style="margin-top:6px"></p>'+
     '<div class="acts"><button class="btn-blue" id="setOk">Xong</button></div>');
   const ib = m.querySelector('#setInst'); if (ib) ib.onclick = () => { closeModal(); installApp(); };
+  m.querySelector('#setUpd').onclick = checkUpdate;
   m.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => {
     lsSet('kp_vib', b.dataset.ms); kpBuzz(+b.dataset.ms);
     m.querySelectorAll('[data-ms]').forEach(x => x.classList.toggle('on', x===b));
@@ -2444,15 +2448,16 @@ async function deleteDoneOrder(o){
 
 /* ---------- Tồn dự trữ ---------- */
 let DT_ST_UNIT = '', DT_ST_Q = '';
+const DT_ST_ALL = '*';   // chọn "TẤT CẢ ĐƠN VỊ" ở Tồn dự trữ
 /** Tồn dự trữ: true = chỉ hiện món còn tồn (> 0), false = hiện cả món đã về 0. Mỗi máy tự nhớ (localStorage khoapp_dt_st_all). */
 let DT_ST_ONLY = lsGet('dt_st_all') !== '1';
 function showDtStock(){
   if (!canDt()) return showHome();
   S.screen='dtstock'; S.form=null; closePicker(); $('savebar').classList.add('hidden');
   setHeader('Tồn dự trữ', true, true);
-  if (S.dt.units.indexOf(DT_ST_UNIT) < 0) DT_ST_UNIT = S.dt.units[0] || '';
+  if (DT_ST_UNIT !== DT_ST_ALL && S.dt.units.indexOf(DT_ST_UNIT) < 0) DT_ST_UNIT = S.dt.units[0] || '';
   $('main').innerHTML = syncBanner()+
-    '<div class="chips" id="stKho" style="margin-bottom:10px">'+S.dt.units.map(u => '<button class="chip'+(DT_ST_UNIT===u?' on':'')+'" data-u="'+esc(u)+'">'+esc(u)+'</button>').join('')+'</div>'+
+    '<div class="chips" id="stKho" style="margin-bottom:10px">'+(S.dt.units.length > 1 ? '<button class="chip'+(DT_ST_UNIT===DT_ST_ALL?' on':'')+'" data-u="'+DT_ST_ALL+'">TẤT CẢ</button>' : '')+S.dt.units.map(u => '<button class="chip'+(DT_ST_UNIT===u?' on':'')+'" data-u="'+esc(u)+'">'+esc(u)+'</button>').join('')+'</div>'+
     '<div class="dt-note">Không cộng vào tồn kho chung. Tồn thấp nhất là 0 – giao quá phần dự trữ thì phần vượt ghi là <b>“lấy từ hàng cũ chưa đếm”</b>.</div>'+
     '<input class="txt" id="dsq" placeholder="🔍 Tìm tên hàng…" value="'+esc(DT_ST_Q)+'" autocomplete="off" style="margin-bottom:10px">'+
     '<div class="seg" id="dsf"></div>'+
@@ -2465,21 +2470,27 @@ function showDtStock(){
 }
 function renderDtStock(){
   if (!$('dslist')) return;
-  const U = DT_STOCK[DT_ST_UNIT] || {}, nq = norm(DT_ST_Q), words = nq ? nq.split(' ') : [];
-  const all = Object.keys(U).filter(n => (U[n].q > 1e-9 || U[n].old > 1e-9) && words.every(w => norm(n).indexOf(w) >= 0));
-  const nIn = all.filter(n => U[n].q > 1e-9).length;
+  const ALL = DT_ST_UNIT === DT_ST_ALL, units = ALL ? S.dt.units.slice() : [DT_ST_UNIT];
+  Object.keys(DT_STOCK).forEach(u => { if (ALL && units.indexOf(u) < 0) units.push(u); });   // đơn vị cũ không còn ở CAI_DAT vẫn hiện
+  const nq = norm(DT_ST_Q), words = nq ? nq.split(' ') : [], all = [];
+  units.forEach(un => { const U = DT_STOCK[un] || {};
+    Object.keys(U).forEach(n => { if ((U[n].q > 1e-9 || U[n].old > 1e-9) && words.every(w => norm(n).indexOf(w) >= 0)) all.push({un, n, c:U[n]}); }); });
+  const nIn = all.filter(x => x.c.q > 1e-9).length;
   $('dsf').innerHTML = '<button data-f="1"'+(DT_ST_ONLY?' class="on"':'')+'>Còn tồn ('+nIn+')</button><button data-f="0"'+(DT_ST_ONLY?'':' class="on"')+'>Tất cả ('+all.length+')</button>';
   $('dsf').querySelectorAll('button').forEach(b => b.onclick = () => { DT_ST_ONLY = b.dataset.f==='1'; lsSet('dt_st_all', DT_ST_ONLY?'0':'1'); renderDtStock(); });
-  const list = all.filter(n => !DT_ST_ONLY || U[n].q > 1e-9)
-    .map(n => ({n, c:U[n], g:(ITEM_BY_NAME[n] && ITEM_BY_NAME[n].group) || 'KHÁC', u:unitOf(n)}))
-    .sort((a,b) => a.g.localeCompare(b.g,'vi') || a.n.localeCompare(b.n,'vi'));
-  let lastG = null;
+  const list = all.filter(x => !DT_ST_ONLY || x.c.q > 1e-9)
+    .map(x => Object.assign(x, {g:(ITEM_BY_NAME[x.n] && ITEM_BY_NAME[x.n].group) || 'KHÁC', u:unitOf(x.n)}))
+    .sort((a,b) => units.indexOf(a.un) - units.indexOf(b.un) || a.g.localeCompare(b.g,'vi') || a.n.localeCompare(b.n,'vi'));
+  let lastU = null, lastG = null;
+  const where = ALL ? 'các đơn vị' : esc(DT_ST_UNIT||'đơn vị này');
   $('dslist').innerHTML = list.length ? list.map(x => {
-    let h = ''; if (x.g !== lastG){ lastG = x.g; h = '<div class="grp">'+esc(x.g)+'</div>'; }
-    return h+'<div class="stock-item" data-n="'+esc(x.n)+'"><div class="n">'+esc(x.n)+(x.c.old > 1e-9 ? '<div class="k">đã lấy từ hàng cũ chưa đếm: '+fmtNum(x.c.old)+' '+esc(x.u)+'</div>' : '')+'</div>'+
+    let h = '';
+    if (ALL && x.un !== lastU){ lastU = x.un; lastG = null; h += '<div class="dtu">'+esc(x.un)+'</div>'; }
+    if (x.g !== lastG){ lastG = x.g; h += '<div class="grp">'+esc(x.g)+'</div>'; }
+    return h+'<div class="stock-item" data-n="'+esc(x.n)+'" data-u="'+esc(x.un)+'"><div class="n">'+esc(x.n)+(x.c.old > 1e-9 ? '<div class="k">đã lấy từ hàng cũ chưa đếm: '+fmtNum(x.c.old)+' '+esc(x.u)+'</div>' : '')+'</div>'+
       '<div class="q'+(x.c.q > 1e-9 ? '' : ' zero')+'">'+fmtNum(x.c.q)+' '+esc(x.u)+'</div></div>';
-  }).join('') : '<p class="empty-note">'+(DT_ST_ONLY && all.length ? 'Không có món nào còn tồn'+(words.length?' khớp ô tìm':'')+' ở '+esc(DT_ST_UNIT)+'. Bấm <b>Tất cả</b> để xem món đã hết.' : 'Chưa có hàng dự trữ cho '+esc(DT_ST_UNIT||'đơn vị này')+'.')+'</p>';
-  document.querySelectorAll('#dslist .stock-item').forEach(r => r.onclick = () => dtHistory(DT_ST_UNIT, r.dataset.n));
+  }).join('') : '<p class="empty-note">'+(DT_ST_ONLY && all.length ? 'Không có món nào còn tồn'+(words.length?' khớp ô tìm':'')+' ở '+where+'. Bấm <b>Tất cả</b> để xem món đã hết.' : 'Chưa có hàng dự trữ cho '+where+'.')+'</p>';
+  document.querySelectorAll('#dslist .stock-item').forEach(r => r.onclick = () => dtHistory(r.dataset.u, r.dataset.n));
 }
 function dtHistory(unit, name){
   const u = unitOf(name), c = (DT_STOCK[unit]||{})[name] || {q:0, old:0}, h = [];

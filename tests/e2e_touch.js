@@ -243,8 +243,36 @@ let fails = 0; const ok = (c, m) => { log((c?'✔ ':'✘ ')+m); if (!c) fails++;
     ok((await p.$$('#dslist .stock-item')).length===nOn && await ev(() => lsGet('dt_st_all'))==='0', 'Bấm lại Còn tồn → ẩn món 0, máy nhớ lựa chọn');
     if (process.env.SHOT7) await p.screenshot({path: process.env.SHOT7});
   }
+  { // v24: TẤT CẢ ĐƠN VỊ
+    await tap('#stKho [data-u="*"]', {wait:300});
+    const hd = await p.$$eval('#dslist .dtu', e => e.map(x => x.textContent));
+    const exp = await ev(() => { const r = []; Object.keys(DT_STOCK).forEach(u => Object.keys(DT_STOCK[u]).forEach(n => { if (DT_STOCK[u][n].q > 1e-9) r.push(u); })); return r.length; });
+    ok(hd.length >= 1 && (await p.$$('#dslist .stock-item')).length===exp && !!(await p.$('#stKho [data-u="*"].on')), 'TẤT CẢ ĐƠN VỊ: '+exp+' món còn tồn, tiêu đề đơn vị: '+hd.join(', '));
+    if (process.env.SHOT8) await p.screenshot({path: process.env.SHOT8});
+    await tap('#dslist .stock-item', {wait:400});
+    ok(/Dự trữ/.test(await p.textContent('.modal')), 'Bấm món ở chế độ tất cả đơn vị → mở lịch sử đúng đơn vị');
+    await ev(() => closeModal());
+    await tap('#stKho [data-u="BLP"]', {wait:300});
+    ok(!(await p.$('#dslist .dtu')), 'Chọn lại BLP → chỉ BLP');
+  }
   await ev(() => showHome()); await p.waitForTimeout(200); await tapText('⚙️ cài đặt', 300); ok(!!(await p.$('#vibChips')), 'Mở cài đặt rung');
-  await tap('#setOk');
+  await tap('#setUpd', {wait:1500});
+  ok(/mới nhất|đang cập nhật|tải lại|kiểm tra/i.test(await p.textContent('#updMsg')), 'Nút Kiểm tra bản cập nhật trả lời: '+(await p.textContent('#updMsg')));
+  { // giả máy chủ: không có bản mới / có bản mới
+    const r1 = await p.evaluate(async () => { const g = navigator.serviceWorker.getRegistration;
+      navigator.serviceWorker.getRegistration = () => Promise.resolve({waiting:null, installing:null, update:() => Promise.resolve()});
+      checkUpdate(); await new Promise(r => setTimeout(r, 200)); navigator.serviceWorker.getRegistration = g; return $('updMsg').textContent; });
+    ok(/mới nhất/.test(r1) && /v\d+/.test(r1), 'Không có bản mới → "'+r1+'"');
+    if (process.env.SHOT9) await p.screenshot({path: process.env.SHOT9});
+    const r2 = await p.evaluate(async () => { let sent = ''; const g = navigator.serviceWorker.getRegistration, rl = window.__noReload;
+      const w = {postMessage: m => { sent = m; }};
+      navigator.serviceWorker.getRegistration = () => Promise.resolve({waiting:null, installing:null, update() { this.waiting = w; return Promise.resolve(); }});
+      checkUpdate(); await new Promise(r => setTimeout(r, 200)); navigator.serviceWorker.getRegistration = g; return sent+'|'+$('updMsg').textContent; });
+    ok(/^skipWaiting\|Có bản mới/.test(r2), 'Có bản mới → tự cập nhật ('+r2.split('|')[1].slice(0,40)+'…)');
+    await p.waitForTimeout(3000);   // app tự tải lại sau 2,5 giây
+    await p.waitForTimeout(1500);
+  }
+  if (await p.$('#setOk')) await tap('#setOk');
 
 
   // ===== SỬA / XOÁ PHIẾU, MẤT MẠNG =====
